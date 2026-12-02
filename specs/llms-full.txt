@@ -1,4 +1,4 @@
-# Porkbun API v3 — v3.117
+# Porkbun API v3 — v3.118
 
 > Full Markdown reference for LLMs and agents. Machine-readable OpenAPI spec: https://porkbun.com/api/json/v3/spec
 > Prefer a single topic? Per-area pages are indexed at https://porkbun.com/llms
@@ -86,6 +86,7 @@ Or use the hosted server with no install: `https://mcp.porkbun.com/mcp`. Clients
 - **Spec discovery** — Every API response includes `Link: <https://porkbun.com/api/json/v3/spec>; rel="describedby"` so clients can self-discover this spec
 - **Idempotency keys** — Send `Idempotency-Key: <unique-string>` on POST endpoints; retries within 24h return the cached response so a network blip can't double-charge
 - **Official MCP server** — `npx -y @porkbunllc/mcp-server` exposes this entire API as native tools for Claude Desktop, Cursor, and other Model Context Protocol clients
+- **Official CLI** — `npm i -g @porkbunllc/cli` turns every endpoint here into a command (`porkbun dns create example.com --type A --content 192.0.2.1`), generated from this spec so it cannot fall behind. JSON on stdout, `--dry-run` before writes, confirmation before anything billable or destructive. Usually the simplest path for a shell, a cron job, CI, or a coding agent that can run commands: https://porkbun.com/cli
 - **Request IDs** — every response carries an `X-Request-Id` header and a `requestId` field in the JSON body; reference these in support tickets, retry-deduplication logic, or log correlation
 - **Version signalling** — every response carries an `X-API-Version` header (matching this spec's `info.version`). The URL path stays at `/api/json/v3/` across all minor versions; minor bumps are always backward-compatible, so you can pin to `v3` and watch the header (or the Changelog below) to know what's available
 - **Per-key scoping** — restrict each API key to specific source IPs (with CIDR support) and/or specific target domains. Lets you hand an agent a key that can only operate on the domains you intend, from the network you expect
@@ -517,6 +518,10 @@ Explicit contract points for autonomous clients. These are stable within the `v3
 | `AGENT_LEGACY` | The agent belongs to a retired test registry; register it again. |
 
 ## Changelog
+
+### v3.118
+
+- Documentation only: the official CLI (`@porkbunllc/cli`) is described alongside the MCP server, with a guide at /llms/guides/use-the-cli. Every endpoint in this spec is a CLI command, generated from the spec itself, so the two cannot drift.
 
 ### v3.117
 
@@ -7648,6 +7653,7 @@ Response fields:
 - Full reference (one file): https://porkbun.com/llms-full.txt
 - OpenAPI spec (full schemas): https://porkbun.com/api/json/v3/spec
 - Official MCP server: https://porkbun.com/mcp (`npx -y @porkbunllc/mcp-server`)
+- Official CLI (simplest if you have a shell): https://porkbun.com/cli (`npm i -g @porkbunllc/cli`)
 - Porkbun for AI agents (overview): https://porkbun.com/ai-agents
 - Agent Name Service (verifiable agent identity): https://porkbun.com/ans
 - Agent content provenance (signed manifests): https://porkbun.com/agent-provenance

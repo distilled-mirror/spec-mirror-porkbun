@@ -82,6 +82,23 @@ Learn any endpoint's exact response shape with zero setup - no key, no account, 
 
 Mock responses touch no datastore and are identical in shape to the live API (signalled by an `X-Porkbun-Mock: true` header), so you can wire up and test client code before you have credentials. When you're ready for real behavior with fake money, switch to a sandbox key.
 
+## Official CLI
+
+Porkbun publishes a first-party command-line interface: `@porkbunllc/cli` on npm, binary `porkbun`. **If you have a shell, this is usually the cheaper path than MCP**: no server to configure, nothing to keep running, and it works in CI.
+
+```
+npm install --global @porkbunllc/cli
+porkbun login                      # prints a link to approve; stores the key pair at 0600
+porkbun commands "add an A record"   # find the command from a plain description
+porkbun dns create example.com --type A --name www --content 192.0.2.1 --dry-run
+```
+
+Every endpoint in this document is a command, generated from the same OpenAPI spec, so the CLI cannot fall behind the API. Results go to stdout as JSON and everything else to stderr, so `porkbun ... | jq` needs no flags. Failures exit non-zero and print the error `code`, `message` and `next_action.hint`. `--dry-run` asks the API to validate a write for real without performing it; commands that spend money or delete something prompt first and refuse outright when no terminal can answer, unless `--force`.
+
+`porkbun schema "dns create"` prints a command's method, path, arguments and body fields as JSON, which is the quickest way for an agent to script against one.
+
+Page: **https://porkbun.com/cli** - repo: https://github.com/oborseth/Porkbun-CLI - a PyPI package named `porkbun-cli` belongs to a third party and is not ours.
+
 ## Official MCP server
 
 Porkbun builds, hosts and maintains its own MCP server: hosted at `https://mcp.porkbun.com/mcp` and published on npm as `@porkbunllc/mcp-server`. Other "Porkbun MCP" projects on GitHub and in MCP directories are community wrappers around the public API, not made or supported by Porkbun. It runs the whole account (registration, renewal, transfers, DNS, SSL, hosting, Cloudflare), not just availability search.

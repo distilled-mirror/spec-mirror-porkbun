@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Porkbun API Documentation — domains, DNS, SSL &amp; hosting for developers and AI agents</title>
-  <meta name="description" content="The Porkbun API (v3.117) is a developer- and agent-friendly REST API to register, renew, transfer and manage domains, DNS &amp; DNSSEC, SSL certificates, email forwarding, the marketplace, static and WordPress hosting, Cloudflare connect, and outbound webhooks — with machine-readable errors, idempotency keys, a full OpenAPI spec, an official MCP server, and an isolated sandbox.">
+  <meta name="description" content="The Porkbun API (v3.118) is a developer- and agent-friendly REST API to register, renew, transfer and manage domains, DNS &amp; DNSSEC, SSL certificates, email forwarding, the marketplace, static and WordPress hosting, Cloudflare connect, and outbound webhooks — with machine-readable errors, idempotency keys, a full OpenAPI spec, an official MCP server, and an isolated sandbox.">
   <link rel="canonical" href="https://porkbun.com/api/json/v3/documentation">
   <meta name="robots" content="index, follow">
   <!-- Open Graph / Twitter for shareable, SEO-friendly previews -->
@@ -27,7 +27,7 @@
     "name": "Porkbun API",
     "abstract": "REST API to register and manage domains, DNS, DNSSEC, SSL, email forwarding, marketplace, static hosting, and webhooks.",
     "url": "https://porkbun.com/api/json/v3/documentation",
-    "softwareVersion": "3.117",
+    "softwareVersion": "3.118",
     "provider": { "@type": "Organization", "name": "Porkbun, LLC", "url": "https://porkbun.com" },
     "programmingModel": "REST/JSON",
     "documentation": "https://porkbun.com/api/json/v3/spec"
@@ -104,7 +104,7 @@
   <header class="brand">
     <div class="wrap">
       <div class="logo"><img src="/images/porkbun.comphpPkl2eU.svg" alt="Porkbun">porkbun<span>API</span></div>
-      <div class="meta">v3.117<a href="/">porkbun.com</a></div>
+      <div class="meta">v3.118<a href="/">porkbun.com</a></div>
     </div>
   </header>
 
@@ -157,7 +157,7 @@
         <div><strong>REST / JSON</strong><span>HTTPS only. Reads accept GET; writes are POST with a JSON body. Every response has a stable <code>status</code>.</span></div>
         <div><strong>Idempotency</strong><span>Send <code>Idempotency-Key</code> on any write; retries within 24h replay the original response — no double-charging.</span></div>
         <div><strong>Dry run</strong><span>Pass <code>dryRun: true</code> to rehearse a billable or destructive write (price, funds, eligibility) without performing it.</span></div>
-        <div><strong>Versioning</strong><span>Every response carries <code>X-API-Version</code> (currently 3.117). The path stays <code>/v3</code>; minor bumps are backward-compatible.</span></div>
+        <div><strong>Versioning</strong><span>Every response carries <code>X-API-Version</code> (currently 3.118). The path stays <code>/v3</code>; minor bumps are backward-compatible.</span></div>
         <div><strong>Request IDs</strong><span>An <code>X-Request-Id</code> header + <code>requestId</code> body field (UUIDv7) on every response for retries, logs, and support.</span></div>
       </div>
     </div>
@@ -185,6 +185,15 @@
       <p>Porkbun ships a first-party <a href="https://modelcontextprotocol.io" target="_blank" rel="noopener">Model Context Protocol</a> server exposing the whole API as native tools for Claude Desktop, Cursor, Cline, and other MCP clients. Write tools auto-attach an idempotency key, and the same server also grounds an agent in these docs (<code>search_docs</code>, <code>read_doc</code>, <code>list_doc_topics</code>) — no separate docs server needed.</p>
       <p><strong>Hosted, no install:</strong> add <code>https://mcp.porkbun.com/mcp</code> as a connector in ChatGPT, Claude, Claude Code or any remote-MCP client, then sign in to Porkbun and approve. No API key to copy; each connection is its own key, listed under API access, bounded by your per-domain API access and spend limit. <a href="/llms/guides/connect-chatgpt-or-claude">Connect guide</a>.</p>
       <p><code>npx -y @porkbunllc/mcp-server</code> &nbsp;·&nbsp; <a href="/mcp">Setup guide &amp; tool list</a> &nbsp;·&nbsp; <a href="https://github.com/oborseth/Porkbun-MCP" target="_blank" rel="noopener">GitHub</a> &nbsp;·&nbsp; <a href="/llms/agent-setup">paste-to-install agent setup prompt</a></p>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Command line</h2>
+      <p class="sub">If you have a shell, this is usually simpler than anything else here.</p>
+      <p>The official CLI turns every endpoint in this documentation into a command, generated from the same OpenAPI spec so it cannot fall behind the API. Results are JSON on stdout and everything else goes to stderr, so it pipes into <code>jq</code> without flags; failures exit non-zero and print the error code, message and next step. <code>--dry-run</code> asks the API to validate a write for real without performing it, and anything billable or destructive prompts first, refusing outright when no terminal can answer.</p>
+      <p><code>npm i -g @porkbunllc/cli &amp;&amp; porkbun login</code> &nbsp;·&nbsp; <a href="/cli">Overview</a> &nbsp;·&nbsp; <a href="/llms/guides/use-the-cli">Guide</a> &nbsp;·&nbsp; <a href="https://github.com/oborseth/Porkbun-CLI" target="_blank" rel="noopener">GitHub</a></p>
     </div>
   </section>
 
