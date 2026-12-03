@@ -1,4 +1,4 @@
-# Porkbun API v3 — v3.118
+# Porkbun API v3 — v3.119
 
 > Full Markdown reference for LLMs and agents. Machine-readable OpenAPI spec: https://porkbun.com/api/json/v3/spec
 > Prefer a single topic? Per-area pages are indexed at https://porkbun.com/llms
@@ -518,6 +518,12 @@ Explicit contract points for autonomous clients. These are stable within the `v3
 | `AGENT_LEGACY` | The agent belongs to a retired test registry; register it again. |
 
 ## Changelog
+
+### v3.119
+
+- **ACH accounts are now quoted and charged ACH prices.** Accounts restricted to bank transfer pay a different payment-processing fee, which the website and the renewal jobs already applied but the API did not: an ACH account saw the lower price in the cart and was charged the card price by the API (a .com at $11.81 instead of $11.26). Every price in an authenticated request now uses the account's own schedule, including `/pricing/get`, `/domain/checkDomain`, and the `cost` that `/domain/create`, `/domain/renew` and `/domain/transfer` validate against.
+- `/ping` reports `pricing`: `ach` or `card`, so the schedule an account gets can be checked without buying anything.
+- Unauthenticated `/pricing/get` is unchanged and still quotes card prices.
 
 ### v3.118
 
