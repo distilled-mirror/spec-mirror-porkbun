@@ -1,4 +1,4 @@
-# Porkbun API v3 — v3.119
+# Porkbun API v3 — v3.120
 
 > Full Markdown reference for LLMs and agents. Machine-readable OpenAPI spec: https://porkbun.com/api/json/v3/spec
 > Prefer a single topic? Per-area pages are indexed at https://porkbun.com/llms
@@ -518,6 +518,12 @@ Explicit contract points for autonomous clients. These are stable within the `v3
 | `AGENT_LEGACY` | The agent belongs to a retired test registry; register it again. |
 
 ## Changelog
+
+### v3.120
+
+- **An API key can be limited to specific domains when it is created.** `/apikey/request` takes an optional `domains` list. The account holder sees it on the approval page and can drop any of them, never add one, and is refused any domain that is not in their account. If the request names no domains, they can still choose to limit the key to domains they pick. The key gets those domains as its domain list, exactly as if it had been set on the website: other domains return `DOMAIN_NOT_ALLOWED`. The approval page also offers to turn on API access for just the domains being granted. Sandbox keys take `domains` too.
+- `/apikey/request`, `/apikey/retrieve` and `/ping` report `domains` (the list, or `["all"]`). `/apikey/retrieve` also reports the `scopes` actually granted, since the account holder can narrow both.
+- **`/domain/listAll` now lists only the domains a domain-limited key may use.** It used to list every domain in the account, although every other endpoint refused the rest.
 
 ### v3.119
 
@@ -1137,6 +1143,7 @@ Response fields:
 | `credentialsValid` | boolean | Present and true when valid credentials were supplied |
 | `account` | string | Username of the Porkbun account the key belongs to. Present when valid credentials were supplied |
 | `scopes` | string[] | The key's permission scopes, or ["full"] for full access. Present when valid credentials were supplied |
+| `domains` | string[] | The domains the key may use, or ["all"]. Present when valid credentials were supplied |
 
 ## GET /api/json/v3/ping
 
@@ -1293,6 +1300,7 @@ Request body fields:
 | `sandbox` | boolean | no | If true, skip the approval flow and immediately return a throwaway SANDBOX key pair (public `pk1_sb_`, secret `sk1_sb_`) for a fresh test account seeded with $1000 fake credit. Use it as apikey/secretapikey against the same base URL to run the whole API in the isolated sandbox — no real registry actions, DNS changes, or charges. Pass `scopes` to get a restricted sandbox key. Rate-limited (20/IP/hour). |
 | `returnUrl` | string | no | Optional app-return redirect for native/mobile apps. Requires codeChallenge (PKCE). Must be an HTTPS URL your app claims as a Universal Link / App Link (custom URI schemes are rejected — another app could hijack them). After the account holder approves in the system browser, Porkbun redirects here with `?status=approved&requestToken=<token>` (or `status=denied`) so control returns to your app; it then calls /apikey/retrieve with its codeVerifier to receive the keys. The key is NEVER placed in the redirect — only the request token and status. |
 | `scopes` | string[] | no | Optional permissions for the new key; `read` is always included. Shown to the account holder on the approval page, and the key gets exactly these. Leave out for a full-access key. Ask for the least you need, e.g. ["dns"] for a DNS updater. The account holder may grant less than you ask for (never more), so check `/ping` (`scopes`) once you have the key. Sandbox keys (`sandbox: true`) get exactly the scopes asked for, echoed in the response as `scopes`, so you can test a restricted key before asking for a real one. |
+| `domains` | string[] | no | Optional domains to limit the new key to, the same restriction as a key's domain list on the website. The key can only read or change these domains and gets `DOMAIN_NOT_ALLOWED` for any other; `/domain/listAll` lists only these. Leave out for a key that can use every domain. Shown to the account holder on the approval page, who can drop any of them (never add) and is refused domains that are not in their account; if you leave it out they can still choose to limit the key to domains they pick. So check `domains` on `/apikey/retrieve` or `/ping` once you have the key. A comma or space separated string is also accepted. Domains in the account still need API access turned on (individually or with Opt In All Domains); the approval page offers to turn it on for the domains being granted. |
 
 ```bash
 curl -X POST https://api.porkbun.com/api/json/v3/apikey/request \
@@ -1310,6 +1318,7 @@ Response fields:
 | `expiration` | string | ISO datetime when this request expires (30 minutes from creation) |
 | `deliveryMode` | string | Which delivery flow this request uses. 'pkce' when a codeChallenge was supplied (the secret is returned once via /apikey/retrieve to the verifier holder); 'legacy' otherwise (the secret is shown only in the browser). |
 | `message` | string | Human-readable instructions |
+| `domains` | string[] | The domains the request asks the key to be limited to, or ["all"] for every domain. The account holder may narrow this at approval. |
 
 ## POST /api/json/v3/apikey/retrieve
 
@@ -1341,6 +1350,8 @@ Response fields:
 | `secretapikey` | string | The secret API key. Returned ONLY for a PKCE request, exactly once, on the retrieve that presents a valid codeVerifier. Never returned for legacy requests, and never again after the first successful claim (later calls return apikey only, with code SECRET_ALREADY_CLAIMED). Store it immediately. |
 | `message` | string |  |
 | `code` | string | Machine-readable error code. Present when status is ERROR. |
+| `scopes` | string[] | Once approved: the permissions the key was actually given, or ["full"]. May be narrower than requested. |
+| `domains` | string[] | Once approved: the domains the key was actually limited to, or ["all"]. May be narrower than requested, or set when none was requested. |
 
 ## POST /api/json/v3/domain/checkDomain
 
@@ -1984,6 +1995,8 @@ Dates are `YYYY-MM-DD` or `YYYY-MM-DD HH:MM:SS`, in UTC like every date in the r
 - `sortDirection` — `asc` / `desc`
 
 Supports both GET (with header auth) and POST (with body or header auth). For multi-value `tlds` on GET, use bracket syntax: `?tlds[]=com&tlds[]=io`.
+
+**Domain-limited keys:** a key limited to certain domains lists only those (since v3.120). Before that it listed every domain in the account, even though every other endpoint refused the rest.
 
 **Key permission needed:** `read`
 
