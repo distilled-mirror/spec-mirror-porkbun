@@ -1,4 +1,4 @@
-# Porkbun API v3 — v3.120
+# Porkbun API v3 — v3.121
 
 > Full Markdown reference for LLMs and agents. Machine-readable OpenAPI spec: https://porkbun.com/api/json/v3/spec
 > Prefer a single topic? Per-area pages are indexed at https://porkbun.com/llms
@@ -518,6 +518,10 @@ Explicit contract points for autonomous clients. These are stable within the `v3
 | `AGENT_LEGACY` | The agent belongs to a retired test registry; register it again. |
 
 ## Changelog
+
+### v3.121
+
+- A key's **Allowed domains** restriction now applies however the path is capitalised. The guard compared the controller segment case-sensitively, so `/Domain/...`, `/Dns/...`, `/Ssl/...`, `/Hosting/...` and the other domain-keyed families reached the same handlers without the check, letting a domain-restricted key or a site-share key act on other domains in the account. Those requests now return `DOMAIN_NOT_ALLOWED` exactly as the documented lowercase paths do.
 
 ### v3.120
 
