@@ -1,4 +1,4 @@
-# Porkbun API v3 — v3.121
+# Porkbun API v3 — v3.123
 
 > Full Markdown reference for LLMs and agents. Machine-readable OpenAPI spec: https://porkbun.com/api/json/v3/spec
 > Prefer a single topic? Per-area pages are indexed at https://porkbun.com/llms
@@ -518,6 +518,14 @@ Explicit contract points for autonomous clients. These are stable within the `v3
 | `AGENT_LEGACY` | The agent belongs to a retired test registry; register it again. |
 
 ## Changelog
+
+### v3.123
+
+- The **Allowed domains** check now reads the controller and domain the request was actually routed to, instead of parsing the raw path. 3.121 fixed capitalised controller names, but an empty path segment (`/v3//domain/...`) or a trailing dot (`/v3/domain./...`) still reached the same handlers without the check. All such spellings now return `DOMAIN_NOT_ALLOWED`, as does a domain argument that is not a clean domain name after normalising (for example a trailing dot or accented look-alike), for keys with a domain restriction.
+
+### v3.122
+
+- A key with an **Allowed domains** restriction can no longer use the webhook API (anything but `/webhook/eventTypes`) or the account-wide `/account` calls: `invite`, `inviteStatus`, `verifyEmail`, `verifyPhone`, `invoices`, `invoice` and `invoicePdf`. These return `DOMAIN_NOT_ALLOWED`, like `/cloudflare/disconnect`. Webhook endpoints receive every domain's events and list returns their signing secrets, and invoices cover every domain's purchases, so a key limited to some domains was reaching past them. `/account/balance` and the top-up calls are unchanged.
 
 ### v3.121
 
