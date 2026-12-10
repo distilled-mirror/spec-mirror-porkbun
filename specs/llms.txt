@@ -370,6 +370,7 @@ A page is served on the domain itself, or (the free plan most .com domains regis
 - `INVALID_API_KEYS_002` - the public key is valid but the `secretapikey` doesn't match
 - `MISSING_SECRETAPIKEY` - no secret supplied (common cause: the field was named `secretkey` instead of `secretapikey`)
 - `IP_NOT_ALLOWED` / `DOMAIN_NOT_ALLOWED` - request outside this key's allowlist
+- `INVALID_PATH` - HTTP 400; the path had a `.` or `..` segment (e.g. sent with curl --path-as-is). Send the plain path
 - `IDEMPOTENCY_KEY_MISMATCH` / `IDEMPOTENCY_KEY_IN_USE` - idempotency conflicts
 - `SANDBOX_UNSUPPORTED` - this endpoint (hosting, email, closeouts, ans) isn't simulated in the sandbox; use a live key
 - `AGENT_NOT_FOUND` / `ANS_DNS_PENDING` / `ANS_SERVER_CERT_UNREACHABLE` - agent naming: wrong agentId (`/ans/listAll`), DNS still propagating (retry `/ans/advance` in ~30s), or the agent endpoint isn't serving HTTPS with a public certificate

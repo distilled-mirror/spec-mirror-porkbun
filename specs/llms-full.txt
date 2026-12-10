@@ -1,4 +1,4 @@
-# Porkbun API v3 — v3.123
+# Porkbun API v3 — v3.124
 
 > Full Markdown reference for LLMs and agents. Machine-readable OpenAPI spec: https://porkbun.com/api/json/v3/spec
 > Prefer a single topic? Per-area pages are indexed at https://porkbun.com/llms
@@ -127,6 +127,7 @@ Every error response includes a `code` string field alongside `status: "ERROR"` 
 | `INVALID_API_KEYS_001` | API key and secret combination is invalid |
 | `INVALID_TOKEN` | Bearer token is invalid or expired |
 | `INVALID_USER` | Account associated with the API key was not found or is not active |
+| `INVALID_PATH` | The request path contains a `.` or `..` segment (literal or percent-encoded). Send the path without them. HTTP 400. |
 | `IP_NOT_ALLOWED` | This API key has an IP allowlist configured and the request source IP is not in it. HTTP 403. |
 | `DOMAIN_NOT_ALLOWED` | This API key has a domain allowlist configured and the target domain is not in it. HTTP 403. |
 | `HOSTING_DIR_NOT_EMPTY` | `/hosting/deleteFile` on a directory that still has files; `contents` lists them. Delete those first or send `recursive: true`. |
