@@ -1,4 +1,4 @@
-# Porkbun API v3 — v3.124
+# Porkbun API v3 — v3.126
 
 > Full Markdown reference for LLMs and agents. Machine-readable OpenAPI spec: https://porkbun.com/api/json/v3/spec
 > Prefer a single topic? Per-area pages are indexed at https://porkbun.com/llms
@@ -127,6 +127,7 @@ Every error response includes a `code` string field alongside `status: "ERROR"` 
 | `INVALID_API_KEYS_001` | API key and secret combination is invalid |
 | `INVALID_TOKEN` | Bearer token is invalid or expired |
 | `INVALID_USER` | Account associated with the API key was not found or is not active |
+| `LOGIN_EMAIL_PROTECTED` | HTTP 403. A key without full access (or a limited OAuth grant) tried to change where mail for the account's login or backup email goes: a forward for that address, MX/CNAME/NS at its host, nameservers, glue, zone import/restore or email hosting on its domain, or moving that domain to Cloudflare. Use a full-access key or make the change on porkbun.com. |
 | `INVALID_PATH` | The request path contains a `.` or `..` segment (literal or percent-encoded). Send the path without them. HTTP 400. |
 | `IP_NOT_ALLOWED` | This API key has an IP allowlist configured and the request source IP is not in it. HTTP 403. |
 | `DOMAIN_NOT_ALLOWED` | This API key has a domain allowlist configured and the target domain is not in it. HTTP 403. |
@@ -2147,7 +2148,7 @@ Response fields:
 
 **Update auto-renew setting**
 
-Update the auto-renew setting for one or more domains. The domain can be passed in the URL path or in the `domains` array in the request body (or both). Both are combined and deduplicated.
+Update the auto-renew setting for one or more domains. The domain can be passed in the URL path or in the `domains` array in the request body (or both). Both are combined and deduplicated. Turning auto-renew **on** also needs the `purchase` scope, because it sets up renewal charges; turning it off needs only `domains`. Without `purchase`, `on` returns `INSUFFICIENT_SCOPE` with `requiredScope: purchase`.
 
 **Key permission needed:** `domains`
 
@@ -3695,7 +3696,9 @@ Cancels the hosting on a domain now. To let a plan run to the end of its term in
 - **Secure Static Hosting and Cloud for WordPress:** the site is taken down (Porkbun schedules the teardown). The domain has used its free trial, so buying the same product again later is charged.
 - **Link in Bio:** a paid page is taken down too. Its content is archived, not deleted (support can restore it); `/linkinbio/create` starts a new free page from placeholder content. A free page has nothing to cancel and returns `NOT_SUPPORTED_FOR_PRODUCT`; free pages can't be turned off through the API.
 
-**Errors:** `HOSTING_NOT_FOUND`, `NOT_SUPPORTED_FOR_PRODUCT`.
+**Confirmation:** send `"confirm": "<the domain>"` (confirm with the account holder first). Without it nothing is cancelled and the call returns `CONFIRMATION_REQUIRED`. `dryRun` previews it. The account holder is emailed when hosting is cancelled through the API.
+
+**Errors:** `HOSTING_NOT_FOUND`, `NOT_SUPPORTED_FOR_PRODUCT`, `CONFIRMATION_REQUIRED`.
 
 **Key permission needed:** `hosting`
 
@@ -3703,6 +3706,13 @@ Cancels the hosting on a domain now. To let a plan run to the end of its term in
 |---|---|---|---|
 | `domain` | path | yes |  |
 | `Idempotency-Key` | header | no | Optional, recommended on every purchase and write. Send a unique value (a UUID) per intended operation. Repeating the request with the same key and an identical body within 24 hours returns the original response instead of doing it again, so a retry after a timeout cannot double-charge or double-apply. The same key with a different body returns 409 IDEMPOTENCY_KEY_MISMATCH; while the first request is still running, 409 IDEMPOTENCY_KEY_IN_USE. |
+
+Request body fields:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The domain name, typed back, to confirm the cancellation. |
+| `dryRun` | boolean | no |  |
 
 Response fields (BasicResponse):
 
@@ -5363,7 +5373,7 @@ Credential-free. Mirror any real endpoint path after `/mock` (e.g. `/mock/domain
 
 The way to change a WordPress site's content without credentials: one WordPress REST API call, e.g. `GET /wp/v2/pages` (list), `GET /wp/v2/pages/12` with `{"context": "edit"}` (raw block markup to edit), `POST /wp/v2/pages/12` with `{"content": "..."}` (update), `POST /wp/v2/posts` (create). Runs inside the site: WordPress's own REST handling is called in-process over WP-CLI, as a WordPress user, so no application password is created, stored or returned, and it works whatever the domain's DNS points at. By default it acts as the dedicated `porkbun-agent` editor (created on first use): pages, posts, media, comments, menus. Site settings (title, tagline, homepage), plugins, themes and users need an administrator: send `asAdministrator` and `acknowledgeFullAccess`. Each call takes a few seconds.
 
-The response is WordPress's own: `httpStatus`, `data` (its JSON), and `total`/`totalPages` on lists. A WordPress error (4xx/5xx) returns `status: ERROR`, `code: WP_REST_ERROR`, with WordPress's code and message in `data`. Answers over about 400 KB return `WP_RESPONSE_TOO_LARGE`: narrow them with `_fields`, `per_page` or a single id. Writes support `dryRun`. Rate limit: 600 calls per account per hour. Site-share keys (`site`) can use it.
+The response is WordPress's own: `httpStatus`, `data` (its JSON), and `total`/`totalPages` on lists. A WordPress error (4xx/5xx) returns `status: ERROR`, `code: WP_REST_ERROR`, with WordPress's code and message in `data`. Answers over about 400 KB return `WP_RESPONSE_TOO_LARGE`: narrow them with `_fields`, `per_page` or a single id. Writes support `dryRun`. Rate limit: 600 calls per account per hour. Site-share keys (`site`) can use it, except to create or change WordPress users, create application passwords, or use `/batch/` (`INSUFFICIENT_SCOPE`): that access would outlast the share. Reading users is allowed.
 
 Agents that make their own HTTP requests can instead mint credentials with `/hosting/createWpCredentials` and call `https://{domain}/wp-json/` directly.
 
@@ -6239,9 +6249,9 @@ Response fields (LinkInBioResponse):
 
 The same switch as on the hosting page on porkbun.com. Off: the plan stays active until `expireDate` and is not charged again (a trial ends without a charge); after that the hosting is removed (a Link in Bio page is taken down; its content is archived). On: it renews before `expireDate` at the plan price. `GET /hosting/get` shows the current setting (`autoRenew`).
 
-Free plans never renew, so they return `NOT_SUPPORTED_FOR_PRODUCT`. Supports `dryRun`. Not available with sandbox keys.
+Free plans never renew, so they return `NOT_SUPPORTED_FOR_PRODUCT`. Supports `dryRun`. Not available with sandbox keys. Turning auto-renew **on** also needs the `purchase` scope, because it leads to a charge; turning it off needs only `hosting`.
 
-**Errors:** `HOSTING_NOT_FOUND`, `NOT_SUPPORTED_FOR_PRODUCT`, `INVALID_INPUT`, `UPDATE_FAILED`.
+**Errors:** `HOSTING_NOT_FOUND`, `NOT_SUPPORTED_FOR_PRODUCT`, `INVALID_INPUT`, `UPDATE_FAILED`, `INSUFFICIENT_SCOPE`.
 
 **Key permission needed:** `hosting`
 
