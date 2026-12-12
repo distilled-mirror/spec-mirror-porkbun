@@ -1,4 +1,4 @@
-# Porkbun API v3 — v3.126
+# Porkbun API v3 — v3.134
 
 > Full Markdown reference for LLMs and agents. Machine-readable OpenAPI spec: https://porkbun.com/api/json/v3/spec
 > Prefer a single topic? Per-area pages are indexed at https://porkbun.com/llms
@@ -11,7 +11,7 @@ Build and test an integration end-to-end with **no real registry actions, no DNS
 - **Everything in the sandbox is created through the API.** The website only creates the keys. Register a test domain with `POST /domain/create/{domain}` first; that also creates its DNS zone, so there is no separate zone step.
 - **First steps:** `POST /domain/checkDomain/{name}` on a name nobody has registered, then `POST /domain/create/{domain}`, then `POST /dns/create/{domain}`, then `GET /dns/retrieve/{domain}`.
 - Every response includes `"sandbox": true` and an `X-Porkbun-Sandbox: true` header.
-- Registrations, renewals, transfers, DNS, contacts, nameservers, glue, and DNSSEC are simulated against an isolated datastore; your account starts with fake credit (top up/reset via `/sandbox/topup` and `/sandbox/reset`). Availability and pricing reflect the real catalog so quotes match production.
+- Registrations, renewals, transfers, DNS, contacts, nameservers, glue, and DNSSEC are simulated against an isolated datastore; your account starts with fake credit (top up/reset via `/sandbox/topup` and `/sandbox/reset`). A name another sandbox account has registered is not available to you, and transferring it needs that holder's auth code, as at a real registry. Availability and pricing reflect the real catalog so quotes match production.
 - Endpoints that can't be simulated — **hosting**, **email**, **closeouts** and **agent naming (ANS)** — return `SANDBOX_UNSUPPORTED`. Closeouts are excluded because the inventory and the purchase both live with a third party that has no test environment, so a simulated buy would claim a real domain.
 - **Webhooks are delivered in the sandbox.** Register an endpoint with `POST /webhook/create`, then either perform an operation (the matching signed event is delivered just like production) or fire any event on demand with `POST /sandbox/triggerWebhook` to test your handler and signature verification.
 
@@ -142,7 +142,7 @@ Every error response includes a `code` string field alongside `status: "ERROR"` 
 | `INVOICE_PDF_FAILED` | The invoice PDF could not be generated; retry, or use `GET /account/invoice/{orderId}`. HTTP 500. |
 
 | `MISSING_PARAMETER` | A required field or path segment is absent; the message names it |
-| `INSUFFICIENT_SCOPE` | HTTP 403: the API key's permissions (`keyScopes`) do not include the one this call needs (`requiredScope`). Nothing was changed. The account holder can change the key's permissions in API Access. For a key made by site sharing (`keyScopes: ["site"]`) the call is outside running that one website; ask the account holder |
+| `INSUFFICIENT_SCOPE` | HTTP 403: the API key's permissions (`keyScopes`) do not include the one this call needs (`requiredScope`). Nothing was changed. The account holder can change the key's permissions in API Access. `requiredScope: "full"` with a key that has every scope it needs means a policy limit: changing domain contacts, or (for a limited connected app) creating access that would outlive it, such as keys, shares, login tokens or invites. A limited connected app's webhooks are removed, and mailbox and staging gate passwords it set are reset, when it is disconnected; it may update or rotate only webhooks it created. For a key made by site sharing (`keyScopes: ["site"]`) the call is outside running that one website; ask the account holder |
 | `WP_REST_ERROR` | `/hosting/wpRequest`: WordPress refused or failed the call. `httpStatus` and `data` carry WordPress's own code and message; a 403 as the editor usually means the route needs `asAdministrator` |
 | `WP_RESPONSE_TOO_LARGE` | `/hosting/wpRequest`: the answer was over about 400 KB. Narrow it with `_fields`, `per_page` or a single id |
 | `ACCOUNT_VERIFICATION_REQUIRED` | HTTP 403 on any call: this new account was flagged for identity verification at signup. The account holder opens `verificationUrl` (logged in, photo ID, usually minutes), then retry. `verificationStatus` DECLINED means contact support |
@@ -3696,7 +3696,7 @@ Cancels the hosting on a domain now. To let a plan run to the end of its term in
 - **Secure Static Hosting and Cloud for WordPress:** the site is taken down (Porkbun schedules the teardown). The domain has used its free trial, so buying the same product again later is charged.
 - **Link in Bio:** a paid page is taken down too. Its content is archived, not deleted (support can restore it); `/linkinbio/create` starts a new free page from placeholder content. A free page has nothing to cancel and returns `NOT_SUPPORTED_FOR_PRODUCT`; free pages can't be turned off through the API.
 
-**Confirmation:** send `"confirm": "<the domain>"` (confirm with the account holder first). Without it nothing is cancelled and the call returns `CONFIRMATION_REQUIRED`. `dryRun` previews it. The account holder is emailed when hosting is cancelled through the API.
+**Confirmation:** send `"confirm": "<the domain>"` (confirm with the account holder first). Without it nothing is cancelled and the call returns `CONFIRMATION_REQUIRED`. `dryRun` previews it, and checks `confirm` the same way. The account holder is emailed when hosting is cancelled through the API.
 
 **Errors:** `HOSTING_NOT_FOUND`, `NOT_SUPPORTED_FOR_PRODUCT`, `CONFIRMATION_REQUIRED`.
 
@@ -4304,7 +4304,7 @@ Set the top-up amount, and/or switch auto top-up on or off.
 
 **`amount` set over the API is capped at $500** ($5 minimum), because that value is also what `POST /account/topup` charges — an API key free to set it to anything would be setting its own limit, which is not a limit. A larger amount set by the account holder at porkbun.com/account/api is honoured as-is.
 
-No card is touched here, and one cannot be added over the API. Supports `dryRun`.
+No card is touched here, and one cannot be added over the API. Supports `dryRun`. Accounts that pay by bank transfer only (ACH) cannot switch auto top-up on (`TOPUP_NOT_AVAILABLE`): it charges a card.
 
 **Key permission needed:** `funding`
 
@@ -4354,7 +4354,7 @@ The card itself can only be saved outside the API, and a supplied amount is held
 
 Errors that matter: `NO_PAYMENT_METHOD` (nothing saved to charge, or every card is marked as no longer chargeable — the account holder has to add a card or buy credit on the website), `CARD_DECLINED` (every card tried was declined and nothing was added; `declined` lists each card with its decline code), `TOPUP_FAILED` (nothing was charged; retry once).
 
-With a sandbox key this grants simulated credit and charges nothing (`simulated: true`). Supports `dryRun`, which previews the amount and charges nothing in any environment. Honours `Idempotency-Key`.
+With a sandbox key this grants simulated credit and charges nothing (`simulated: true`). Supports `dryRun`, which previews the amount and charges nothing in any environment. Honours `Idempotency-Key`. An account that pays by bank transfer only (ACH) is never topped up by card: this call returns `TOPUP_NOT_AVAILABLE`, and the user adds credit by bank transfer on the website.
 
 **Key permission needed:** `funding`
 
@@ -5373,7 +5373,7 @@ Credential-free. Mirror any real endpoint path after `/mock` (e.g. `/mock/domain
 
 The way to change a WordPress site's content without credentials: one WordPress REST API call, e.g. `GET /wp/v2/pages` (list), `GET /wp/v2/pages/12` with `{"context": "edit"}` (raw block markup to edit), `POST /wp/v2/pages/12` with `{"content": "..."}` (update), `POST /wp/v2/posts` (create). Runs inside the site: WordPress's own REST handling is called in-process over WP-CLI, as a WordPress user, so no application password is created, stored or returned, and it works whatever the domain's DNS points at. By default it acts as the dedicated `porkbun-agent` editor (created on first use): pages, posts, media, comments, menus. Site settings (title, tagline, homepage), plugins, themes and users need an administrator: send `asAdministrator` and `acknowledgeFullAccess`. Each call takes a few seconds.
 
-The response is WordPress's own: `httpStatus`, `data` (its JSON), and `total`/`totalPages` on lists. A WordPress error (4xx/5xx) returns `status: ERROR`, `code: WP_REST_ERROR`, with WordPress's code and message in `data`. Answers over about 400 KB return `WP_RESPONSE_TOO_LARGE`: narrow them with `_fields`, `per_page` or a single id. Writes support `dryRun`. Rate limit: 600 calls per account per hour. Site-share keys (`site`) can use it, except to create or change WordPress users, create application passwords, or use `/batch/` (`INSUFFICIENT_SCOPE`): that access would outlast the share. Reading users is allowed.
+The response is WordPress's own: `httpStatus`, `data` (its JSON), and `total`/`totalPages` on lists. A WordPress error (4xx/5xx) returns `status: ERROR`, `code: WP_REST_ERROR`, with WordPress's code and message in `data`. Answers over about 400 KB return `WP_RESPONSE_TOO_LARGE`: narrow them with `_fields`, `per_page` or a single id. Writes support `dryRun`. Rate limit: 600 calls per account per hour. Keys and connected apps without full access, and site-share keys, can use it except to create or change WordPress users, create application passwords, or use `/batch/` (`INSUFFICIENT_SCOPE`): that access would outlast the key. Reading users is allowed.
 
 Agents that make their own HTTP requests can instead mint credentials with `/hosting/createWpCredentials` and call `https://{domain}/wp-json/` directly.
 
@@ -5468,6 +5468,8 @@ Creates a WordPress **Application Password** so an agent or integration can driv
 Defaults to a dedicated least-privilege `porkbun-agent` user with the `editor` role (created on first use), which can manage content but not install code. `role: "administrator"` grants full site control **including plugin installation (arbitrary code execution on the site)** and therefore requires `acknowledgeFullAccess: true`.
 
 Revoke any time via `/hosting/deleteWpCredentials/{domain}` or in wp-admin under Users → Profile; the response's `uuid` is what identifies this password there. Requires the site to be provisioned and ACTIVE (poll `/hosting/get/{domain}`).
+
+**Connected apps.** A password minted by a connected app (editor or administrator) is recorded against it and **deleted when the app is disconnected** from API Access. Passwords minted with your own API keys are not affected when you delete or rotate the key.
 
 **Site-share keys.** A key from an approved site share (`site`) may mint an `editor` password only, and that password is recorded against the share and **deleted when the share ends** (revoked, returned, or its `accessHours` run out). `role: "administrator"` from a share key returns `SHARE_CANNOT_MINT_ADMIN`, because the password would outlive the share: use `/hosting/wpRequest/{domain}` with `asAdministrator`, which runs inside WordPress and stores no password.
 
@@ -6836,7 +6838,7 @@ Response fields:
 
 Permanently revokes **the key making this call**, nothing else: a key can only revoke itself, so this cannot be used to change any other key. Use it when an agent or script is finished, or suspects its key has leaked. Any key can call it, including a read-only one.
 
-Requires `"confirm": "revoke"` (without it the response says which key would be revoked). Supports `dryRun`. The key stops working within a few seconds and cannot be restored; if it belongs to an app connected over OAuth, that app is disconnected. Works for sandbox keys too. A key made by site sharing can call it to give its access back; the share is then recorded as revoked and the account holder is emailed.
+Requires `"confirm": "revoke"` (without it the response says which key would be revoked). Supports `dryRun`, which checks `confirm` the same way. The key stops working within a few seconds and cannot be restored; if it belongs to an app connected over OAuth, that app is disconnected. Works for sandbox keys too. A key made by site sharing can call it to give its access back; the share is then recorded as revoked and the account holder is emailed.
 
 **Errors:** `CONFIRMATION_REQUIRED`, `NOT_SUPPORTED_FOR_PRODUCT` (the request was not made with an API key).
 
