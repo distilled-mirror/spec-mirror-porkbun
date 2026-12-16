@@ -3942,7 +3942,7 @@ Response fields:
 | `status` | string |  |
 | `mailboxes` | object[] |  |
 | `price` | object |  |
-| `clientSettings` | object | Mail client settings: IMAP imap.porkbun.com:993 SSL/TLS, POP pop.porkbun.com:995, SMTP smtp.porkbun.com:587 STARTTLS (or 465 implicit TLS, 50587), webmail https://webmail.porkbun.com; the username is the full address |
+| `clientSettings` | object | Mail client settings: IMAP imap.porkbun.com:993 SSL/TLS, POP pop.porkbun.com:995, SMTP smtp.porkbun.com:587 STARTTLS (or 465 implicit TLS, 50587), webmail https://webmail.porkbun.email; the username is the full address |
 
 ## GET /api/json/v3/email/getMailboxes/{domain}
 
@@ -3969,7 +3969,7 @@ Response fields:
 | `status` | string |  |
 | `mailboxes` | object[] |  |
 | `price` | object |  |
-| `clientSettings` | object | Mail client settings: IMAP imap.porkbun.com:993 SSL/TLS, POP pop.porkbun.com:995, SMTP smtp.porkbun.com:587 STARTTLS (or 465 implicit TLS, 50587), webmail https://webmail.porkbun.com; the username is the full address |
+| `clientSettings` | object | Mail client settings: IMAP imap.porkbun.com:993 SSL/TLS, POP pop.porkbun.com:995, SMTP smtp.porkbun.com:587 STARTTLS (or 465 implicit TLS, 50587), webmail https://webmail.porkbun.email; the username is the full address |
 
 ## POST /api/json/v3/email/setupMailbox/{domain}
 
@@ -4010,7 +4010,7 @@ Response fields:
 | `password` | string | Only when the password was generated (no `password` in the request). Shown once; give it to the user |
 | `passwordGenerated` | boolean |  |
 | `dnsChanges` | object | Same shape as /email/addForward's dnsChanges: mxRecordsRemoved and spf |
-| `clientSettings` | object | Mail client settings: IMAP imap.porkbun.com:993 SSL/TLS, POP pop.porkbun.com:995, SMTP smtp.porkbun.com:587 STARTTLS (or 465 implicit TLS, 50587), webmail https://webmail.porkbun.com; the username is the full address |
+| `clientSettings` | object | Mail client settings: IMAP imap.porkbun.com:993 SSL/TLS, POP pop.porkbun.com:995, SMTP smtp.porkbun.com:587 STARTTLS (or 465 implicit TLS, 50587), webmail https://webmail.porkbun.email; the username is the full address |
 | `orderId` | integer | createMailbox only |
 | `charged` | integer | createMailbox only, cents |
 | `message` | string |  |
@@ -4058,7 +4058,7 @@ Response fields:
 | `password` | string | Only when the password was generated (no `password` in the request). Shown once; give it to the user |
 | `passwordGenerated` | boolean |  |
 | `dnsChanges` | object | Same shape as /email/addForward's dnsChanges: mxRecordsRemoved and spf |
-| `clientSettings` | object | Mail client settings: IMAP imap.porkbun.com:993 SSL/TLS, POP pop.porkbun.com:995, SMTP smtp.porkbun.com:587 STARTTLS (or 465 implicit TLS, 50587), webmail https://webmail.porkbun.com; the username is the full address |
+| `clientSettings` | object | Mail client settings: IMAP imap.porkbun.com:993 SSL/TLS, POP pop.porkbun.com:995, SMTP smtp.porkbun.com:587 STARTTLS (or 465 implicit TLS, 50587), webmail https://webmail.porkbun.email; the username is the full address |
 | `orderId` | integer | createMailbox only |
 | `charged` | integer | createMailbox only, cents |
 | `message` | string |  |
