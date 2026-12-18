@@ -1,4 +1,4 @@
-# Porkbun API v3 — v3.135
+# Porkbun API v3 — v3.137
 
 > Full Markdown reference for LLMs and agents. Machine-readable OpenAPI spec: https://porkbun.com/api/json/v3/spec
 > Prefer a single topic? Per-area pages are indexed at https://porkbun.com/llms
@@ -171,7 +171,7 @@ Every error response includes a `code` string field alongside `status: "ERROR"` 
 |------|---------|
 | `INVALID_DOMAIN` | Domain parameter is invalid or not in your account (on `/dns/*` the response names the account in `account`) |
 | `DOMAIN_NOT_AVAILABLE` | Domain is not available for registration |
-| `DNS_CHANGE_CONFIRMATION_REQUIRED` | `/email/addForward` would delete other apex MX records or rewrite the SPF record; `dnsChanges` says what. Nothing was changed. Resend with `confirmDnsChanges: true` once the user agrees |
+| `DNS_CHANGE_CONFIRMATION_REQUIRED` | `/email/addForward` would delete other apex MX records or rewrite the SPF record, or `/hosting/create` on a subdomain would replace A/AAAA/CNAME/ALIAS records already at that name (`dnsChanges.recordsReplaced`); `dnsChanges` says what. Nothing was changed or charged. Resend with `confirmDnsChanges: true` once the user agrees |
 | `FORWARD_CREATE_FAILED` | The forward could not be saved (the forwarding DNS records are already in place); retry |
 | `FORWARD_DELETE_FAILED` | The forward could not be deleted; check `/email/getForwards/{domain}` and retry |
 | `DUPLICATE_FORWARD` | That address already forwards there; nothing needed doing |
@@ -283,6 +283,7 @@ Every error response includes a `code` string field alongside `status: "ERROR"` 
 | `WP_CLI_FAILED` | The WordPress site rejected the command (e.g. no administrator account to bind to) |
 | `COST_ACKNOWLEDGMENT_REQUIRED` | Echo the plan price in cents as `acknowledgedCost` |
 | `NAMESERVER_CHANGE_REQUIRED` | Provisioning moves the domain to Porkbun NS; re-submit with `agreeToNameserverChange=true` |
+| `PARENT_NAMESERVERS_REQUIRED` | Static hosting or Link in Bio on a subdomain whose parent (`parentDomain`) is not on Porkbun nameservers. Nothing was ordered and retrying will not help: move the parent to Porkbun nameservers first (all of its DNS moves, so import its records), or use Cloud for WordPress, which works anywhere |
 | `CONFIRMATION_REQUIRED` | The call needs an explicit confirmation field (named in the message) |
 | `REQUEST_EXPIRED` | An `/apikey/request` approval link or retrieve window has expired; request a new key |
 | `BACKUP_NOT_FOUND` | Use backup ids from `/hosting/backups` (one files id as fsId, one database id as dbId) |
@@ -520,6 +521,16 @@ Explicit contract points for autonomous clients. These are stable within the `v3
 | `AGENT_LEGACY` | The agent belongs to a retired test registry; register it again. |
 
 ## Changelog
+
+### v3.137
+
+- **`/hosting/create` on a subdomain asks before replacing DNS records.** When A/AAAA/CNAME/ALIAS records already sit at the name, the call answers `DNS_CHANGE_CONFIRMATION_REQUIRED` with them in `dnsChanges.recordsReplaced` and creates and charges nothing; resend with `confirmDnsChanges: true` once the user agrees. A dry run reports `dnsChanges` and `confirmationRequired` instead.
+- **Parent nameservers are checked up front.** Static hosting and Link in Bio on a subdomain whose parent is not on Porkbun nameservers now answer `PARENT_NAMESERVERS_REQUIRED` (with `parentDomain`) before any order, dry runs included. Before, the dry run passed and the real call failed after creating an empty order.
+- **The login email's own host.** A site on the subdomain that receives the account's login or backup email needs a full-access credential (`LOGIN_EMAIL_PROTECTED`), like every other change to where that mail goes.
+
+### v3.136
+
+- **Hosting and Link in Bio work on subdomains.** Every `/hosting/*` and `/linkinbio/*` endpoint takes a subdomain of a domain in your account wherever it took a domain (`/hosting/create/blog.example.com`), and each subdomain is its own plan, so one domain can run WordPress on the root and a static site on `docs.`. No domain record is created for the subdomain: the parent proves ownership, its zone gets the records, and the site gets its own certificate. `www` is refused, since it is the parent's own site. An API key limited to `example.com` also covers its subdomains on these endpoints. A subdomain takes paid plans only (the free Link in Bio from `/linkinbio/create` is refused). Setting up a site replaces any A/AAAA/CNAME/ALIAS records already at that name: `/hosting/create` lists them and asks first (`DNS_CHANGE_CONFIRMATION_REQUIRED`, resend with `confirmDnsChanges: true`). Static hosting and Link in Bio on a subdomain need the parent domain on Porkbun nameservers; otherwise `/hosting/create` answers `PARENT_NAMESERVERS_REQUIRED` and nothing is ordered (`agreeToNameserverChange` never switches a parent's nameservers for a subdomain).
 
 ### v3.135
 
@@ -3494,7 +3505,13 @@ Buys a hosting plan for a domain in the account. Send the plan's `sku`, and its 
 
 **Price and trial:** the first time a domain gets a product, it starts with a **15-day free trial** ($0 now) and then **auto-renews** at the plan price. One trial per domain per product: buying the same product again after cancelling is charged immediately, to account credit, in USDC with `"payWith": "usdc"` (HTTP 402, then repeat with `PAYMENT-SIGNATURE`; kept as account credit if provisioning fails), or by card with `"payWith": "card"` (a hold, captured only if provisioning succeeds). Charges count toward the monthly API spend limit.
 
-**Nameservers:** the domain is switched to Porkbun nameservers if it isn't on them already; send `agreeToNameserverChange: true` to allow that.
+**Nameservers:** the domain is switched to Porkbun nameservers if it isn't on them already; send `agreeToNameserverChange: true` to allow that. A subdomain's parent is never switched.
+
+**On a subdomain** (`/hosting/create/blog.example.com`, a subdomain of a domain in the account): it gets its own plan, paid plans only. `www.` is refused. Before anything is ordered:
+- Static hosting and Link in Bio need the parent on Porkbun nameservers, or the call answers `PARENT_NAMESERVERS_REQUIRED` (with `parentDomain`). Cloud for WordPress works on any nameservers.
+- Setup replaces any A/AAAA/CNAME/ALIAS records already at that name. If there are any, the call answers `DNS_CHANGE_CONFIRMATION_REQUIRED` listing them in `dnsChanges.recordsReplaced` and creates and charges nothing; tell the user, and resend with `confirmDnsChanges: true` once they agree. A dry run reports `dnsChanges` and `confirmationRequired` instead of refusing.
+- If the account's login or backup email is delivered at that very name, only a full-access credential may do it (`LOGIN_EMAIL_PROTECTED`).
+Cancelling the plan later removes its records from the parent's zone.
 
 **By product:**
 - **Secure Static Hosting** (`PIXIESECURESTATIC…`): setup can take a moment; if `status` is `PENDING`, poll `/hosting/get` until `ACTIVE`, then upload with `/hosting/deploy`.
@@ -3520,6 +3537,7 @@ Request body fields:
 | `acknowledgedCost` | integer | yes | The plan's `price` in cents, from the same `/hosting/plans` row as the `sku` (e.g. 300 for `PIXIELINKSM1` or `PIXIESECURESTATICM2`, 1200 for `CLOUDWORDPRESSM1`), to confirm the account holder understands the auto-renew / charge. Mismatch returns COST_ACKNOWLEDGMENT_REQUIRED. |
 | `agreeToTerms` | string | yes |  |
 | `agreeToNameserverChange` | boolean | no | Required (true) when the domain is not already on Porkbun nameservers — provisioning will switch them. |
+| `confirmDnsChanges` | boolean | no | On a subdomain: set true, after the user agreed, to let setup replace the A/AAAA/CNAME/ALIAS records listed in a `DNS_CHANGE_CONFIRMATION_REQUIRED` answer (or a dry run's `dnsChanges.recordsReplaced`). |
 | `payWith` | string | no | Optional. `"usdc"` pays for this purchase directly in USDC on Base over x402 instead of from account credit. The first call answers HTTP 402 (`PAYMENT_REQUIRED`) with Coinbase's terms in the `PAYMENT-REQUIRED` header and charges nothing; an x402 client pays and repeats the same request with a `PAYMENT-SIGNATURE` header, and the purchase completes in that call. If it then fails, the payment stays on the account as account credit; it is not sent back to the wallet. If your wallet pays URLs itself instead, pay the 402's `x402Url` (or have a person pay `payUrl`) and repeat the request with `usdcCheckoutId`. See the guide: https://porkbun.com/llms/guides/pay-with-usdc-x402. `"card"` pays by card through a Stripe Link agent wallet over MPP instead, with a real hold: the 402 carries a single-use `payUrl` and a `cardPaymentId`; pay the link (it authorizes, not charges), then repeat with `cardPaymentId`; the hold is captured if the purchase succeeds and released if it fails. Guide: https://porkbun.com/llms/guides/pay-with-card-mpp |
 | `usdcCheckoutId` | string | no | With `payWith: "usdc"`: the `checkoutId` from an earlier `PAYMENT_REQUIRED`, once its `x402Url` or `payUrl` has been paid. Send it with otherwise the same request; the purchase completes if the checkout is paid and was opened for this purchase. |
 | `cardPaymentId` | string | no | With `payWith: "card"`: the `cardPaymentId` from an earlier `PAYMENT_REQUIRED`, once its `payUrl` has been paid (the card is then held). Send it with otherwise the same request; the hold is captured if the purchase succeeds and released if not. |
