@@ -1,4 +1,4 @@
-# Porkbun API v3 — v3.137
+# Porkbun API v3 — v3.142
 
 > Full Markdown reference for LLMs and agents. Machine-readable OpenAPI spec: https://porkbun.com/api/json/v3/spec
 > Prefer a single topic? Per-area pages are indexed at https://porkbun.com/llms
@@ -142,7 +142,7 @@ Every error response includes a `code` string field alongside `status: "ERROR"` 
 | `INVOICE_PDF_FAILED` | The invoice PDF could not be generated; retry, or use `GET /account/invoice/{orderId}`. HTTP 500. |
 
 | `MISSING_PARAMETER` | A required field or path segment is absent; the message names it |
-| `INSUFFICIENT_SCOPE` | HTTP 403: the API key's permissions (`keyScopes`) do not include the one this call needs (`requiredScope`). Nothing was changed. The account holder can change the key's permissions in API Access. `requiredScope: "full"` with a key that has every scope it needs means a policy limit: changing domain contacts, or (for a limited connected app) creating access that would outlive it, such as keys, shares, login tokens or invites. A limited connected app's webhooks are removed, and mailbox and staging gate passwords it set are reset, when it is disconnected; it may update or rotate only webhooks it created. For a key made by site sharing (`keyScopes: ["site"]`) the call is outside running that one website; ask the account holder |
+| `INSUFFICIENT_SCOPE` | HTTP 403: the API key's permissions (`keyScopes`) do not include the one this call needs (`requiredScope`). Nothing was changed. The account holder can change the key's permissions in API Access. `requiredScope: "full"` with a key that has every scope it needs means a policy limit: changing domain contacts, or (for a limited connected app) creating access that would outlive it, such as keys, shares, login tokens or invites. A limited connected app's webhooks are removed, and mailbox and staging gate passwords it set are reset, when it is disconnected; it may update, rotate or delete only webhooks it created (and sees signing secrets only for those), and may set passwords only on mailboxes it set up. For a key made by site sharing (`keyScopes: ["site"]`) the call is outside running that one website; ask the account holder |
 | `WP_REST_ERROR` | `/hosting/wpRequest`: WordPress refused or failed the call. `httpStatus` and `data` carry WordPress's own code and message; a 403 as the editor usually means the route needs `asAdministrator` |
 | `WP_RESPONSE_TOO_LARGE` | `/hosting/wpRequest`: the answer was over about 400 KB. Narrow it with `_fields`, `per_page` or a single id |
 | `ACCOUNT_VERIFICATION_REQUIRED` | HTTP 403 on any call: this new account was flagged for identity verification at signup. The account holder opens `verificationUrl` (logged in, photo ID, usually minutes), then retry. `verificationStatus` DECLINED means contact support |
@@ -171,6 +171,7 @@ Every error response includes a `code` string field alongside `status: "ERROR"` 
 |------|---------|
 | `INVALID_DOMAIN` | Domain parameter is invalid or not in your account (on `/dns/*` the response names the account in `account`) |
 | `DOMAIN_NOT_AVAILABLE` | Domain is not available for registration |
+| `DOMAIN_ALREADY_AT_PORKBUN` | `/domain/transfer`: the domain is registered at Porkbun in another account, so there is nothing to transfer in. Nothing was charged; its current holder can push it to your account from porkbun.com. The transfer-setup endpoints (`/domain/getTransferSetup`, `/domain/prepareTransfer`, `/domain/startTransfer`, `/domain/cancelTransfer`, `/domain/updateTransferAuthCode`) answer the same for such a domain: only the account that holds it can manage it. If you paid for a transfer of it before this check existed, contact support for a refund |
 | `DNS_CHANGE_CONFIRMATION_REQUIRED` | `/email/addForward` would delete other apex MX records or rewrite the SPF record, or `/hosting/create` on a subdomain would replace A/AAAA/CNAME/ALIAS records already at that name (`dnsChanges.recordsReplaced`); `dnsChanges` says what. Nothing was changed or charged. Resend with `confirmDnsChanges: true` once the user agrees |
 | `FORWARD_CREATE_FAILED` | The forward could not be saved (the forwarding DNS records are already in place); retry |
 | `FORWARD_DELETE_FAILED` | The forward could not be deleted; check `/email/getForwards/{domain}` and retry |
@@ -521,6 +522,26 @@ Explicit contract points for autonomous clients. These are stable within the `v3
 | `AGENT_LEGACY` | The agent belongs to a retired test registry; register it again. |
 
 ## Changelog
+
+### v3.142
+
+- **ANS dry runs on an agent outside the account fail like the real call.** `/ans/advance`, `/ans/revoke` and `/ans/enableDnssec` with `dryRun` previewed success for an agent id that is not in the account, while the real call answered `AGENT_NOT_FOUND`. Every `/ans/*` call on such an id now answers `AGENT_NOT_FOUND` up front. Nothing about access changed.
+
+### v3.141
+
+- **`/domain/transfer` refuses a name another account is already transferring in** (held for DNS setup, moving at the registry, or a failed attempt under 60 days old) with `TRANSFER_IN_PROGRESS`, as the website does; nothing is charged. When two accounts have a transfer for the same name, only the earlier one can manage its DNS before it lands.
+
+### v3.140
+
+- **Transfer setup on a domain registered in another account says so.** `/domain/getTransferSetup`, `/domain/prepareTransfer`, `/domain/startTransfer`, `/domain/cancelTransfer` and `/domain/updateTransferAuthCode` answer `DOMAIN_ALREADY_AT_PORKBUN` for it instead of `TRANSFER_NOT_FOUND` with a suggestion to start a transfer (which `/domain/transfer` refuses). Nothing about access changed: since 3.139 none of them can act on it.
+
+### v3.139
+
+- **`/domain/transfer` refuses a domain registered at Porkbun in another account** with `DOMAIN_ALREADY_AT_PORKBUN`, before any charge and on dry runs too, as the website already did. A pending transfer also no longer authorizes DNS calls (`dns/*`, `/domain/prepareTransfer`, `/domain/getTransferSetup`) on a domain another account holds, registered or external.
+
+### v3.138
+
+- **Limited connected apps: webhooks and mailboxes they did not create are off limits.** An app approved with less than full access can now update, rotate or delete only webhooks it created, and `/webhook/list` and `/webhook/get` omit the signing secret of webhooks it did not create. `/email/setPassword` accepts only mailboxes the app set up. Anything else answers `INSUFFICIENT_SCOPE` and changes nothing. Owner keys and full-access apps are unaffected.
 
 ### v3.137
 
@@ -1703,8 +1724,8 @@ Initiates an inbound domain transfer to Porkbun, paid from account credit, direc
 **Requirements:**
 - Account email and phone must be verified.
 - Sufficient account credit to cover the transfer cost, or `"payWith": "usdc"` / `"card"` to pay directly.
-- Domain must not already be in your account.
-- No other active transfer for the same domain.
+- Domain must not already be registered at Porkbun, in your account or another (`DOMAIN_ALREADY_AT_PORKBUN` for another account; nothing is charged, dry runs included).
+- No other active transfer for the same domain, in your account or another (`TRANSFER_IN_PROGRESS`; nothing is charged). Long-failed attempts by other accounts do not block it.
 - `.uk` and manage-only TLDs are not supported via API.
 - Premium domain transfers are not supported via API.
 - Some registries refuse registrant contacts on temporary or encrypted email providers and suspend domains that use one. `.in` and its second levels are the first; a transfer whose registrant contact uses one is refused with `REGISTRANT_EMAIL_NOT_ACCEPTED` before any charge. This is about the contact recorded on the domain, not about who hosts mail for it.
@@ -4127,7 +4148,7 @@ Response fields:
 
 **Set email hosting password**
 
-Set the password for an email hosting account associated with a domain managed by your API key.
+Set the password for an email hosting account associated with a domain managed by your API key. A limited connected app can set passwords only on mailboxes it set up (INSUFFICIENT_SCOPE otherwise).
 
 **Key permission needed:** `email`
 
@@ -4906,7 +4927,7 @@ Response fields (WebhookEventTypesResponse):
 
 **List webhook endpoints**
 
-List all webhook endpoints registered on the authenticated account, with delivery health. Each endpoint's signing secret is included for keys with full access or the account scope; read-only keys get it omitted. Read-only; supports GET (header auth) or POST (body or header auth).
+List all webhook endpoints registered on the authenticated account, with delivery health. Each endpoint's signing secret is included for keys with full access or the account scope; read-only keys get it omitted, and a limited connected app gets it only for webhooks it created. Read-only; supports GET (header auth) or POST (body or header auth).
 
 **Key permission needed:** `read`
 
@@ -4933,7 +4954,7 @@ Response fields (WebhookListResponse):
 
 **Get a webhook endpoint**
 
-Fetch a single webhook endpoint by id, with delivery health. The signing secret is included for keys with full access or the account scope; read-only keys get it omitted. Read-only; supports GET (header auth) or POST (body or header auth).
+Fetch a single webhook endpoint by id, with delivery health. The signing secret is included for keys with full access or the account scope; read-only keys get it omitted, and a limited connected app gets it only for webhooks it created. Read-only; supports GET (header auth) or POST (body or header auth).
 
 **Key permission needed:** `read`
 
@@ -5090,7 +5111,7 @@ Response fields (WebhookTestResponse):
 
 **Delete a webhook endpoint**
 
-Delete a webhook endpoint by id. Deliveries stop immediately.
+Delete a webhook endpoint by id. Deliveries stop immediately. A limited connected app can delete only webhooks it created (INSUFFICIENT_SCOPE otherwise).
 
 **Key permission needed:** `account`
 
