@@ -1,4 +1,4 @@
-# Porkbun API v3 — v3.142
+# Porkbun API v3 — v3.143
 
 > Full Markdown reference for LLMs and agents. Machine-readable OpenAPI spec: https://porkbun.com/api/json/v3/spec
 > Prefer a single topic? Per-area pages are indexed at https://porkbun.com/llms
@@ -146,7 +146,7 @@ Every error response includes a `code` string field alongside `status: "ERROR"` 
 | `WP_REST_ERROR` | `/hosting/wpRequest`: WordPress refused or failed the call. `httpStatus` and `data` carry WordPress's own code and message; a 403 as the editor usually means the route needs `asAdministrator` |
 | `WP_RESPONSE_TOO_LARGE` | `/hosting/wpRequest`: the answer was over about 400 KB. Narrow it with `_fields`, `per_page` or a single id |
 | `ACCOUNT_VERIFICATION_REQUIRED` | HTTP 403 on any call: this new account was flagged for identity verification at signup. The account holder opens `verificationUrl` (logged in, photo ID, usually minutes), then retry. `verificationStatus` DECLINED means contact support |
-| `SHARE_ACCESS_ENDED` | HTTP 403: a site-share key reached the end of the `accessHours` it was shared for and no longer works. Ask the person who shared the site to share it again |
+| `SHARE_ACCESS_ENDED` | HTTP 403: a site-share key whose share was revoked, or reached the end of the `accessHours` it was shared for, and no longer works. Ask the person who shared the site to share it again |
 | `SHARE_NOT_FOUND` | HTTP 404 from `/apikey/claim`: the site-share link or code was already used, revoked, expired or mistyped. Ask the person who shared the site for a new one |
 | `ID_VERIFICATION_REQUIRED` | `/domain/create`: the account holder must verify their identity at https://porkbun.com/account/idVerification before this registration (or pay it by card). Nothing was charged. Not currently enforced |
 | `NEW_ACCOUNT_LIMIT` | `/domain/create`: a new account reached the number of API registrations allowed in its first days (`retryAfter` seconds until it lifts). Nothing was charged. Not currently enforced |
@@ -522,6 +522,16 @@ Explicit contract points for autonomous clients. These are stable within the `v3
 | `AGENT_LEGACY` | The agent belongs to a retired test registry; register it again. |
 
 ## Changelog
+
+### v3.143
+
+- **`/ssl/retrieve` is refused to a connected app with limited access** (`INSUFFICIENT_SCOPE`, `requiredScope: full`): a certificate's private key keeps working until the certificate expires, long after the app is disconnected. Your own API keys, scoped or not, and full-access connected apps still get it.
+- **The legacy reseller API (`/api/json/reseller/v1`) takes only an unrestricted key.** It has none of v3's per-domain limits or login-email protections, so a key with permission scopes or a domain list, or a connected app, now gets `INSUFFICIENT_SCOPE` there. Use v3, which supports all of those.
+- **`/hosting/createWpCredentials` with `role: administrator` is refused to a connected app with limited access** (`INSUFFICIENT_SCOPE`), as it already was to a shared-site key: with an administrator password the app could add WordPress users that outlast its connection. `editor` and `/hosting/wpRequest` with `asAdmin` still work.
+- **`/hosting/create` and `/linkinbio/create` protect the login email's domain like `/domain/updateNs`.** When turning the site on would switch that domain to Porkbun nameservers, a credential without full access gets `LOGIN_EMAIL_PROTECTED`; with full access the owner is emailed.
+- **A connected app with limited access no longer sees a site share's link, code or prompt.** `GET /apikey/shares` returned `shareUrl`, `qrCodeUrl`, `shareCode` and `handoffPrompt` to any credential with the `account` permission, so a limited app could claim an active share itself and keep a site key after it was disconnected. Those fields now go only to the account holder's own keys with full access or `account` and to full-access connected apps; others get `shareUrlNote`.
+- **Revoking a share at the moment it is claimed ends the key.** A claim and a `/apikey/revokeShare` within a few milliseconds of each other could both succeed and leave the claimed `site` key working. Now one side always disables it, and a `site` key whose share is revoked or expired answers `SHARE_ACCESS_ENDED` on every call, `/ping` included.
+- **`/ans/verifyArtifact`, `/ans/verifyManifest` and the other ANS checks connect only to the address they vetted.** A hostname that answered a public address for the check and a private one for the fetch (DNS rebinding) could make the verifier connect to an internal address. Every fetch and TLS connection is now pinned to the checked addresses.
 
 ### v3.142
 
@@ -3770,7 +3780,7 @@ Response fields (BasicResponse):
 
 **Retrieve SSL bundle**
 
-Retrieve the Let's Encrypt SSL certificate bundle for a domain. The certificate must already be issued (status HAVECERT). Token-based access is not supported for this endpoint. Supports both GET (with header auth) and POST (with body or header auth).
+Retrieve the Let's Encrypt SSL certificate bundle for a domain. The certificate must already be issued (status HAVECERT). Token-based access is not supported for this endpoint. A connected app with limited access gets `INSUFFICIENT_SCOPE` (the private key would outlive its connection); your own keys and full-access apps are not affected. Supports both GET (with header auth) and POST (with body or header auth).
 
 **Key permission needed:** `domains`
 
@@ -3798,7 +3808,7 @@ Response fields:
 
 **Retrieve SSL bundle**
 
-Retrieve the Let's Encrypt SSL certificate bundle for a domain. The certificate must already be issued (status HAVECERT). Token-based access is not supported for this endpoint. Supports both GET (with header auth) and POST (with body or header auth).
+Retrieve the Let's Encrypt SSL certificate bundle for a domain. The certificate must already be issued (status HAVECERT). Token-based access is not supported for this endpoint. A connected app with limited access gets `INSUFFICIENT_SCOPE` (the private key would outlive its connection); your own keys and full-access apps are not affected. Supports both GET (with header auth) and POST (with body or header auth).
 
 **Key permission needed:** `domains`
 
@@ -6950,7 +6960,7 @@ Response fields:
 
 **List site shares**
 
-This account's site shares (`/apikey/share`), newest first: `status` is `PENDING` (waiting for the account holder's approval), `ACTIVE` (approved, link not used), `CLAIMED` (the other person connected), `REVOKED` or `EXPIRED`. For an `ACTIVE` share, keys with full access or the `account` permission also get `shareUrl`, `qrCodeUrl`, `shareCode` and `handoffPrompt` to pass on; other keys see the share without them. A domain-limited key sees only its domains' shares. Also available via GET.
+This account's site shares (`/apikey/share`), newest first: `status` is `PENDING` (waiting for the account holder's approval), `ACTIVE` (approved, link not used), `CLAIMED` (the other person connected), `REVOKED` or `EXPIRED`. For an `ACTIVE` share, the account holder's own keys with full access or the `account` permission, and full-access connected apps, also get `shareUrl`, `qrCodeUrl`, `shareCode` and `handoffPrompt` to pass on; other credentials (including a connected app with limited access, which could otherwise claim the share for itself) see the share without them and get `shareUrlNote` instead. A domain-limited key sees only its domains' shares. Also available via GET.
 
 **`approveUrl` is null on a PENDING share, on purpose.** The approval link grants access to the domain, so it is returned once — when the share is created — and never again; re-serving it here would let any key that can read shares harvest pending links. `approveUrlNote` says so in the response. A lost link is replaced by revoking the share and creating another.
 
@@ -6967,7 +6977,7 @@ Response fields:
 
 **List site shares**
 
-This account's site shares (`/apikey/share`), newest first: `status` is `PENDING` (waiting for the account holder's approval), `ACTIVE` (approved, link not used), `CLAIMED` (the other person connected), `REVOKED` or `EXPIRED`. For an `ACTIVE` share, keys with full access or the `account` permission also get `shareUrl`, `qrCodeUrl`, `shareCode` and `handoffPrompt` to pass on; other keys see the share without them. A domain-limited key sees only its domains' shares. Also available via GET.
+This account's site shares (`/apikey/share`), newest first: `status` is `PENDING` (waiting for the account holder's approval), `ACTIVE` (approved, link not used), `CLAIMED` (the other person connected), `REVOKED` or `EXPIRED`. For an `ACTIVE` share, the account holder's own keys with full access or the `account` permission, and full-access connected apps, also get `shareUrl`, `qrCodeUrl`, `shareCode` and `handoffPrompt` to pass on; other credentials (including a connected app with limited access, which could otherwise claim the share for itself) see the share without them and get `shareUrlNote` instead. A domain-limited key sees only its domains' shares. Also available via GET.
 
 **Key permission needed:** `read`
 
