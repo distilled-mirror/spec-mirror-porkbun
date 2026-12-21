@@ -1,4 +1,4 @@
-# Porkbun API v3 — v3.143
+# Porkbun API v3 — v3.145
 
 > Full Markdown reference for LLMs and agents. Machine-readable OpenAPI spec: https://porkbun.com/api/json/v3/spec
 > Prefer a single topic? Per-area pages are indexed at https://porkbun.com/llms
@@ -127,6 +127,7 @@ Every error response includes a `code` string field alongside `status: "ERROR"` 
 | `INVALID_API_KEYS_001` | API key and secret combination is invalid |
 | `INVALID_TOKEN` | Bearer token is invalid or expired |
 | `INVALID_USER` | Account associated with the API key was not found or is not active |
+| `PARENT_PROOF_REQUIRED` | HTTP 403 from `/hosting/create`, `/linkinbio/create` and `/domain/addUrlForward`: the domain is an external subdomain of a domain held by another Porkbun account, added before that account's TXT proof was required and never confirmed by it. What it already has keeps working; nothing new can be set up until it is removed and added again with the parent owner's TXT proof. |
 | `LOGIN_EMAIL_PROTECTED` | HTTP 403. A key without full access (or a limited OAuth grant) tried to change where mail for the account's login or backup email goes: a forward for that address, MX/CNAME/NS at its host, nameservers, glue, zone import/restore or email hosting on its domain, or moving that domain to Cloudflare. Use a full-access key or make the change on porkbun.com. |
 | `INVALID_PATH` | The request path contains a `.` or `..` segment (literal or percent-encoded). Send the path without them. HTTP 400. |
 | `IP_NOT_ALLOWED` | This API key has an IP allowlist configured and the request source IP is not in it. HTTP 403. |
@@ -522,6 +523,14 @@ Explicit contract points for autonomous clients. These are stable within the `v3
 | `AGENT_LEGACY` | The agent belongs to a retired test registry; register it again. |
 
 ## Changelog
+
+### v3.145
+
+- **An external subdomain of another account's domain gets nothing new until that account confirms it.** Rows added before the parent owner's TXT proof was required keep what they have, but `/hosting/create`, `/linkinbio/create` and `/domain/addUrlForward` now answer `PARENT_PROOF_REQUIRED`: our web edge serves the most specific hostname, so a new product there would answer at the other owner's name.
+
+### v3.144
+
+- **The legacy v1 and reseller v1 APIs are retired.** Every `/api/json/v1/` and `/api/json/reseller/v1/` call now answers HTTP 410 with a pointer to v3, which covers everything they did.
 
 ### v3.143
 
