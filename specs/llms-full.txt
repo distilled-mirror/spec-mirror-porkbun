@@ -1,4 +1,4 @@
-# Porkbun API v3 — v3.145
+# Porkbun API v3 — v3.146
 
 > Full Markdown reference for LLMs and agents. Machine-readable OpenAPI spec: https://porkbun.com/api/json/v3/spec
 > Prefer a single topic? Per-area pages are indexed at https://porkbun.com/llms
@@ -11,6 +11,7 @@ Build and test an integration end-to-end with **no real registry actions, no DNS
 - **Everything in the sandbox is created through the API.** The website only creates the keys. Register a test domain with `POST /domain/create/{domain}` first; that also creates its DNS zone, so there is no separate zone step.
 - **First steps:** `POST /domain/checkDomain/{name}` on a name nobody has registered, then `POST /domain/create/{domain}`, then `POST /dns/create/{domain}`, then `GET /dns/retrieve/{domain}`.
 - Every response includes `"sandbox": true` and an `X-Porkbun-Sandbox: true` header.
+- Emails a sandbox call triggers (order receipts, transfer notices and so on) still go to the account's address, marked `[SANDBOX TEST, nothing real happened]` in the subject and at the top.
 - Registrations, renewals, transfers, DNS, contacts, nameservers, glue, and DNSSEC are simulated against an isolated datastore; your account starts with fake credit (top up/reset via `/sandbox/topup` and `/sandbox/reset`). A name another sandbox account has registered is not available to you, and transferring it needs that holder's auth code, as at a real registry. Availability and pricing reflect the real catalog so quotes match production.
 - Endpoints that can't be simulated — **hosting**, **email**, **closeouts** and **agent naming (ANS)** — return `SANDBOX_UNSUPPORTED`. Closeouts are excluded because the inventory and the purchase both live with a third party that has no test environment, so a simulated buy would claim a real domain.
 - **Webhooks are delivered in the sandbox.** Register an endpoint with `POST /webhook/create`, then either perform an operation (the matching signed event is delivered just like production) or fire any event on demand with `POST /sandbox/triggerWebhook` to test your handler and signature verification.
@@ -523,6 +524,10 @@ Explicit contract points for autonomous clients. These are stable within the `v3
 | `AGENT_LEGACY` | The agent belongs to a retired test registry; register it again. |
 
 ## Changelog
+
+### v3.146
+
+- **`/webhook/test` and `/webhook/resend` are limited to 10 per endpoint per 10 minutes**, the two together, for every key (`RATE_LIMIT_EXCEEDED`, HTTP 429, with `Retry-After`). Each one queues up to 6 delivery attempts to the endpoint, so unlimited calls could flood the receiver or push a healthy endpoint into enough failures to auto-disable it. A connected app with limited access can also test or resend only the webhooks it created (`INSUFFICIENT_SCOPE`), as with update and delete. A dry run is checked the same way and does not count.
 
 ### v3.145
 
@@ -5098,7 +5103,7 @@ Response fields (WebhookEndpointResponse):
 
 **Send a test event**
 
-Enqueue a `webhook.test` event to the endpoint so you can confirm reachability and that your signature verification works. The endpoint must be ACTIVE. Delivery is asynchronous (usually within a minute).
+Enqueue a `webhook.test` event to the endpoint so you can confirm reachability and that your signature verification works. The endpoint must be ACTIVE. Delivery is asynchronous (usually within a minute). At most 10 tests and resends per endpoint per 10 minutes (`RATE_LIMIT_EXCEEDED`); a connected app with limited access can test only webhooks it created (`INSUFFICIENT_SCOPE`).
 
 **Key permission needed:** `account`
 
@@ -5224,7 +5229,7 @@ Response fields (WebhookDeliveryResponse):
 
 **Resend a delivery**
 
-Re-queue a past delivery to its endpoint. Clones it into a fresh attempt reusing the ORIGINAL event id (so consumers that dedupe on X-Porkbun-Webhook-Id treat it as the same event). The endpoint must still exist and be ACTIVE. The original delivery row is left intact as history.
+Re-queue a past delivery to its endpoint. Clones it into a fresh attempt reusing the ORIGINAL event id (so consumers that dedupe on X-Porkbun-Webhook-Id treat it as the same event). The endpoint must still exist and be ACTIVE. The original delivery row is left intact as history. At most 10 tests and resends per endpoint per 10 minutes (`RATE_LIMIT_EXCEEDED`); a connected app with limited access can resend only to webhooks it created (`INSUFFICIENT_SCOPE`).
 
 **Key permission needed:** `account`
 
