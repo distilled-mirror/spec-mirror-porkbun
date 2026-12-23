@@ -36,7 +36,7 @@ If your user asked you to get Porkbun support to do something, you can most like
 ## Agent-safety features (why this API is good for autonomous use)
 
 - **Dry run / validate-only** - pass `dryRun: true` to rehearse a write without performing it. On billable ops (`/domain/create`, `/domain/renew`, `/domain/transfer`) it runs every pre-flight check (availability, price match, eligibility, funds, spend limit) and returns `dryRun: true`, `wouldSucceed`, `cost`, `costDisplay`, `balance`, `sufficientFunds`, and (if a cap is set) `withinMonthlySpendLimit` - WITHOUT charging, and without consuming the operation's rate-limit budget. It also works on **DNS record writes** (`/dns/create`, `/dns/edit`, `/dns/editByNameType`, `/dns/delete`, `/dns/deleteByNameType`), **nameserver updates** (`/domain/updateNs`) and **webhook writes** (`/webhook/create`, `/webhook/update`, `/webhook/delete`, `/webhook/rotateSecret`, `/webhook/test`, `/webhook/resend`): validates ownership, the target record, and permissions and returns `wouldSucceed` WITHOUT mutating - so an agent can safely rehearse a destructive change first.
-- **Idempotency keys** - send `Idempotency-Key: <unique-string>` on any POST; retries within 24h replay the original response instead of re-charging or double-registering. Reused key with a different body returns 409 `IDEMPOTENCY_KEY_MISMATCH`; an in-flight duplicate returns 409 `IDEMPOTENCY_KEY_IN_USE`.
+- **Idempotency keys** - send `Idempotency-Key: <unique-string>` on any POST; retries within 24h replay the original response instead of re-charging or double-registering. Reused key with a different body, or by a different credential on the account, returns 409 `IDEMPOTENCY_KEY_MISMATCH`; an in-flight duplicate returns 409 `IDEMPOTENCY_KEY_IN_USE`.
 - **Request IDs** - every response carries an `X-Request-Id` header and a `requestId` body field (UUIDv7) for retry-dedup, log correlation, and support tickets.
 - **Registration requirements as JSON Schema** - `GET /domain/getRegistrationRequirements/{tld}` tells you upfront whether a TLD is API-registerable and returns the `/domain/create` body as a JSON Schema, plus (for TLDs with registry eligibility rules like .us/.ca) a schema of the required fields + allowed values. Validate a registration before attempting it instead of discovering requirements via a failed call.
 - **Version signalling** - every response carries `X-API-Version` (e.g. `3.4`). The URL path stays `/api/json/v3/`; minor bumps are always backward-compatible, so you can pin `v3` and watch the header / Changelog for additions.
@@ -244,7 +244,7 @@ Index: https://porkbun.com/llms/guides
 - `POST /webhook/create` - register an HTTPS endpoint (returns the signing secret). The URL must be `https://` on port 443 with a hostname resolving to a **public** internet address, and must not embed credentials; private/loopback/link-local/CGNAT/reserved targets are refused with `INVALID_WEBHOOK_URL`. A not-yet-resolving hostname is accepted so you can register before deploying the receiver, but the rules are re-checked (and the connection pinned to the vetted address) immediately before every delivery
 - `POST /webhook/update` - change url/events/status (ACTIVE|DISABLED)
 - `POST /webhook/rotateSecret` , `POST /webhook/test` , `POST /webhook/delete` - rotate secret, send a test event, delete
-- `GET /webhook/deliveries` , `GET /webhook/delivery/{id}` - recent delivery log (~30 days) + single delivery with full payload
+- `GET /webhook/deliveries` , `GET /webhook/delivery/{id}` - recent delivery log (~30 days) + single delivery with full payload; a connected app with limited access sees only webhooks it created
 - `POST /webhook/resend` - re-queue a past delivery (reuses the original event id)
 ### Cloudflare connect - move domains to the customer's own Cloudflare account
 
@@ -372,7 +372,7 @@ A page is served on the domain itself, or (the free plan most .com domains regis
 - `INVALID_API_KEYS_002` - the public key is valid but the `secretapikey` doesn't match
 - `MISSING_SECRETAPIKEY` - no secret supplied (common cause: the field was named `secretkey` instead of `secretapikey`)
 - `IP_NOT_ALLOWED` / `DOMAIN_NOT_ALLOWED` - request outside this key's allowlist
-- `LOGIN_EMAIL_PROTECTED` - HTTP 403; a limited (non-full) key or OAuth grant tried to change mail routing for the account's login/backup email (forwards for it, MX/CNAME/NS at its host, nameservers/glue/import/email hosting on its domain). Use a full-access key or porkbun.com
+- `LOGIN_EMAIL_PROTECTED` - HTTP 403; a limited (non-full) key, a key limited to certain domains, or a limited OAuth grant tried to change mail routing for the account's login/backup email (forwards for it, MX/CNAME/NS at its host, A/AAAA/ALIAS/CNAME of the mail server its MX names, nameservers/glue/import/email hosting on its domain). Use a full-access key with no domain limit, or porkbun.com
 - `INVALID_PATH` - HTTP 400; the path had a `.` or `..` segment (e.g. sent with curl --path-as-is). Send the plain path
 - `IDEMPOTENCY_KEY_MISMATCH` / `IDEMPOTENCY_KEY_IN_USE` - idempotency conflicts
 - `SANDBOX_UNSUPPORTED` - this endpoint (hosting, email, closeouts, ans) isn't simulated in the sandbox; use a live key
