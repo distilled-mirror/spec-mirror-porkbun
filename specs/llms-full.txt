@@ -1,4 +1,4 @@
-# Porkbun API v3 — v3.149
+# Porkbun API v3 — v3.152
 
 > Full Markdown reference for LLMs and agents. Machine-readable OpenAPI spec: https://porkbun.com/api/json/v3/spec
 > Prefer a single topic? Per-area pages are indexed at https://porkbun.com/llms
@@ -129,7 +129,7 @@ Every error response includes a `code` string field alongside `status: "ERROR"` 
 | `INVALID_TOKEN` | Bearer token is invalid or expired |
 | `INVALID_USER` | Account associated with the API key was not found or is not active |
 | `PARENT_PROOF_REQUIRED` | HTTP 403 from `/hosting/create`, `/linkinbio/create` and `/domain/addUrlForward`: the domain is an external subdomain of a domain held by another Porkbun account, added before that account's TXT proof was required and never confirmed by it. What it already has keeps working; nothing new can be set up until it is removed and added again with the parent owner's TXT proof. |
-| `LOGIN_EMAIL_PROTECTED` | HTTP 403. A key without full access, a key limited to certain domains, or a limited OAuth grant tried to change where mail for the account's login or backup email goes: a forward for that address, MX/CNAME/NS at its host, the address of the mail server its MX names, nameservers, glue, zone import/restore or email hosting on its domain, or moving that domain to Cloudflare. Use a full-access key with no domain limit, or have the account owner make the change on porkbun.com. |
+| `LOGIN_EMAIL_PROTECTED` | HTTP 403. A key without full access, a key limited to certain domains, or a limited OAuth grant tried to change where mail for the account's login or backup email goes: a forward for that address, MX/CNAME/NS at its host, the address of the mail server its MX names (and of every host a CNAME or ALIAS chain from it leads to), nameservers, glue, zone import/restore or email hosting on its domain, or moving that domain to Cloudflare. Use a full-access key with no domain limit, or have the account owner make the change on porkbun.com. Any credential of a subaccount, full access included, also gets it for the same changes to its parent account's login or backup email; the parent account holder makes those on porkbun.com. |
 | `INVALID_PATH` | The request path contains a `.` or `..` segment (literal or percent-encoded). Send the path without them. HTTP 400. |
 | `IP_NOT_ALLOWED` | This API key has an IP allowlist configured and the request source IP is not in it. HTTP 403. |
 | `DOMAIN_NOT_ALLOWED` | This API key has a domain allowlist configured and the target domain is not in it. HTTP 403. |
@@ -202,7 +202,7 @@ Every error response includes a `code` string field alongside `status: "ERROR"` 
 | `RENEWAL_TOO_SOON` | The domain was registered or renewed within the last 30 days; the API renews it only after that. `renewableAt` says when. Nothing was charged |
 | `ORDER_TOO_LARGE` | A single API registration cannot exceed $100. Register it on the website |
 | `NO_PAYMENT_METHOD` | `POST /account/topup` had no saved payment method to charge. A card can only be saved on the website |
-| `TOPUP_LIMIT_EXCEEDED` | The account hit the per-day (5) or per-month (20) ceiling on API top-ups, or the month's dollar ceiling on credit added over the API by any method (the monthly spend limit, or $100 when none is set). Nothing was charged |
+| `TOPUP_LIMIT_EXCEEDED` | The account hit the per-day (5) or per-month (20) ceiling on API top-ups, or the month's dollar ceiling on credit added over the API by any method (the monthly spend limit, or $100 when none is set). A subaccount whose parent account pays all its charges also gets it when the top-up would go over the monthly limit the parent set for it. Nothing was charged |
 | `PAYMENT_REQUIRED` | HTTP 402: `payWith: "usdc"` was sent and this purchase is waiting for payment. Pay the `PAYMENT-REQUIRED` header's x402 terms and repeat the request with `PAYMENT-SIGNATURE`. Nothing was charged |
 | `PAYMENT_FAILED` | HTTP 402: Coinbase refused the payment (for example, insufficient USDC). Fresh terms are in `PAYMENT-REQUIRED`. Nothing was charged |
 | `PAYMENT_IN_PROGRESS` | HTTP 409: another request is processing this payment. Do not pay again |
@@ -524,6 +524,22 @@ Explicit contract points for autonomous clients. These are stable within the `v3
 | `AGENT_LEGACY` | The agent belongs to a retired test registry; register it again. |
 
 ## Changelog
+
+### v3.152
+
+- **`POST /email/setupMailbox` needs the `purchase` permission.** Giving a waiting mailbox its address is what starts its yearly renewal, so a key or connected app without `purchase` ("Manage, but no purchases") now gets `INSUFFICIENT_SCOPE`, as it already did for turning auto-renew on for a domain or a hosting plan. Dry runs get the same answer. Keys with full access are unchanged.
+- **A connected app without the `funding` permission cannot pay a purchase directly.** A connection approved as "Full access, except adding credit" (`mcp.porkbun.com/mcp/no-topups`) gets `INSUFFICIENT_SCOPE` (`requiredScope: funding`) on any call that sends `payWith`, dry runs included; it buys from account credit. API keys the account holder created themselves are not affected.
+- **`/hosting/createWpCredentials` and `/hosting/createStaging` check that access is still live before returning a secret.** If a site share is revoked or a connected app is disconnected while the call is running, the application password is removed (or the staging gate password replaced) and the call returns an error with HTTP 403 instead of the secret. A share or app whose access ended while its staging copy was still being built no longer has a working gate password for the finished copy.
+
+### v3.151
+
+- **`LOGIN_EMAIL_PROTECTED` follows aliases.** When the MX for the account's login or backup email names a host that is a CNAME or ALIAS to another host, every name down that chain is protected, in any domain of the account: changing the address, CNAME or nameservers of the host at the end moves the mail just like changing the first one. The same goes when the mail host itself is a CNAME: the MX at its target is protected.
+- **A key limited to certain domains needs the `funding` permission to charge the saved card or change auto top-up.** Both affect the whole account, so for a domain-limited key they have to be something the account holder chose. `POST /account/topup`, and `POST /account/autoTopup` when it changes a setting, return `DOMAIN_NOT_ALLOWED` for a domain-limited key that was created with full access and no permissions selected. A domain-limited key created with the `funding` permission (Add account credit and change auto top-up) selected works as before, and so does any key without a domain limit. Reading `/account/autoTopup` and `/account/balance` is unchanged, and so are `/account/topupCrypto` and `/account/topupMpp`, where the caller pays with its own funds.
+
+### v3.150
+
+- **A subaccount's credentials can no longer change where its parent account's login or backup email is delivered.** When the domain behind the parent's sign-in address is held in a subaccount, every key and connected app of that subaccount, full access included, now gets `LOGIN_EMAIL_PROTECTED` for the changes that code already covers (forwards for the address, MX/CNAME/NS at its host, the mail server's address, nameservers, glue, import/restore, email hosting, moving the domain to Cloudflare). Password resets for the parent go to that address, so a subaccount could otherwise become its parent. The parent account holder makes the change on porkbun.com. Everything else on that domain is unchanged.
+- **A parent account that pays all of a subaccount's charges now sets a monthly limit on them.** `/account/topup` and auto top-up on such a subaccount return `TOPUP_LIMIT_EXCEEDED` when the charge would take the month's purchases and top-ups on the parent's cards over that limit ($500 unless the parent changed it on porkbun.com; auto-renewals are not counted). While the parent has paused the subaccount client's sign-in, top-ups no longer reach the parent's cards at all: the subaccount's own saved card is used, or `NO_PAYMENT_METHOD` is returned.
 
 ### v3.149
 
@@ -4053,7 +4069,7 @@ Response fields:
 
 **Set up a waiting mailbox**
 
-Give a mailbox that is already paid for, or the free trial mailbox that comes with a domain registration, its address and password. Free. `mailboxId` picks one; without it the first waiting mailbox is used (`NO_PENDING_MAILBOX` if there is none: buy one with /email/createMailbox). Without `password`, a strong one is generated and returned once in `password`. Puts Porkbun's MX and SPF in place, asking first (`DNS_CHANGE_CONFIRMATION_REQUIRED`) if that would replace another mail service's MX or rewrite the SPF record. Needs a verified email, and a verified phone or an approved ID check. DKIM and DMARC are set up on the website.
+Give a mailbox that is already paid for, or the free trial mailbox that comes with a domain registration, its address and password. Free to set up, but once it has an address the mailbox renews on its own each year (`autoRenews`, `renewalPrice` in /email/getMailboxes), so a key or connection with permissions set needs `purchase` as well as `email` (`INSUFFICIENT_SCOPE` otherwise). `mailboxId` picks one; without it the first waiting mailbox is used (`NO_PENDING_MAILBOX` if there is none: buy one with /email/createMailbox). Without `password`, a strong one is generated and returned once in `password`. Puts Porkbun's MX and SPF in place, asking first (`DNS_CHANGE_CONFIRMATION_REQUIRED`) if that would replace another mail service's MX or rewrite the SPF record. Needs a verified email, and a verified phone or an approved ID check. DKIM and DMARC are set up on the website.
 
 **Key permission needed:** `email`
 
