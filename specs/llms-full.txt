@@ -1,4 +1,4 @@
-# Porkbun API v3 — v3.152
+# Porkbun API v3 — v3.158
 
 > Full Markdown reference for LLMs and agents. Machine-readable OpenAPI spec: https://porkbun.com/api/json/v3/spec
 > Prefer a single topic? Per-area pages are indexed at https://porkbun.com/llms
@@ -129,7 +129,7 @@ Every error response includes a `code` string field alongside `status: "ERROR"` 
 | `INVALID_TOKEN` | Bearer token is invalid or expired |
 | `INVALID_USER` | Account associated with the API key was not found or is not active |
 | `PARENT_PROOF_REQUIRED` | HTTP 403 from `/hosting/create`, `/linkinbio/create` and `/domain/addUrlForward`: the domain is an external subdomain of a domain held by another Porkbun account, added before that account's TXT proof was required and never confirmed by it. What it already has keeps working; nothing new can be set up until it is removed and added again with the parent owner's TXT proof. |
-| `LOGIN_EMAIL_PROTECTED` | HTTP 403. A key without full access, a key limited to certain domains, or a limited OAuth grant tried to change where mail for the account's login or backup email goes: a forward for that address, MX/CNAME/NS at its host, the address of the mail server its MX names (and of every host a CNAME or ALIAS chain from it leads to), nameservers, glue, zone import/restore or email hosting on its domain, or moving that domain to Cloudflare. Use a full-access key with no domain limit, or have the account owner make the change on porkbun.com. Any credential of a subaccount, full access included, also gets it for the same changes to its parent account's login or backup email; the parent account holder makes those on porkbun.com. |
+| `LOGIN_EMAIL_PROTECTED` | HTTP 403. A key without full access, a key limited to certain domains, or a limited OAuth grant tried to change where mail for the account's login or backup email goes: a forward for that address, MX/CNAME/NS at its host, the address of the mail server its MX names (and of every host a CNAME or ALIAS chain from it leads to), nameservers, glue, zone import/restore or email hosting on its domain, or moving that domain to Cloudflare. The address is matched without any `+tag`, and the login and backup addresses of the account's Authorized Users are protected the same way. Use a full-access key with no domain limit, or have the account owner make the change on porkbun.com. Any credential of a subaccount, full access included, also gets it for the same changes to its parent account's login or backup email; the parent account holder makes those on porkbun.com. |
 | `INVALID_PATH` | The request path contains a `.` or `..` segment (literal or percent-encoded). Send the path without them. HTTP 400. |
 | `IP_NOT_ALLOWED` | This API key has an IP allowlist configured and the request source IP is not in it. HTTP 403. |
 | `DOMAIN_NOT_ALLOWED` | This API key has a domain allowlist configured and the target domain is not in it. HTTP 403. |
@@ -524,6 +524,36 @@ Explicit contract points for autonomous clients. These are stable within the `v3
 | `AGENT_LEGACY` | The agent belongs to a retired test registry; register it again. |
 
 ## Changelog
+
+### v3.158
+
+- **`LOGIN_EMAIL_PROTECTED` also covers the nameservers of a delegated subdomain.** When an NS record in the zone delegates a name at or above the login host or its mail server (for example `infra.example.com` delegated to `nsx.example.com`, with the mail server at `mx.infra.example.com`), the address, CNAME, ALIAS and NS records of the nameserver it names are protected like the mail server itself, in any domain of the account. Before, a credential that may not change where the login email is delivered could repoint that nameserver.
+
+### v3.157
+
+- **`LOGIN_EMAIL_PROTECTED` covers more ways to move the login email.** For a credential that may not change where the account's login or backup email is delivered (a limited or domain-limited key, a limited connected app, any credential of a subaccount for its parent's address), these are now refused as well: address records at the target of a wildcard MX that answers for the login host; address records at the nameserver hosts the login domain is delegated to, and the nameservers and glue of the domain those hosts are under; address records at the mail servers of a zone that lives at Cloudflare (`/cloudflare/createRecord`, `/cloudflare/editRecord`, `/cloudflare/deleteRecord`); and `/cloudflare/retry` and `/cloudflare/rollback` on a domain that carries that mail, the same as `/cloudflare/connect`. A full-access key with no domain limit is not refused; the account holder is told by email when it makes such a change.
+
+### v3.156
+
+- **`/email/setPassword` with `dryRun` no longer changes the password.** It validates the request and answers with the standard dry-run preview. Before, a dry run skipped the notice but still set the new password.
+- **An account that cannot place orders is refused on every purchase.** `ORDERS_BLOCKED` (HTTP 403) now also answers `/domain/renew`, `/domain/transfer`, `/email/createMailbox`, `/email/renewMailbox`, a paid `/hosting/create`, and `/account/topup`, `/account/topupCrypto` and `/account/topupMpp`, the same as checkout on the website. Before, only registrations and closeouts were refused. Nothing is charged.
+- **`/account/topup` needs a verified email address and phone number** (`VERIFICATION_REQUIRED`), like the other top-up endpoints and every purchase. Sandbox accounts are not affected.
+
+### v3.155
+
+- **An app that revokes its own token ends its connection.** When `/oauth2/revoke` leaves a connected app with no live token, its key is disabled and, for an app without full access, what it created is removed or reset (its webhooks, WordPress application passwords, mailbox passwords, staging password), the same as when the account holder disconnects it. Another device of the same app that is still connected keeps the connection.
+- **`/hosting/getStaging` and `/hosting/setStagingGate` check that access is still live before returning the staging password.** If a site share is revoked or a connected app is disconnected while the call is running, the call returns an error with HTTP 403, and a password set by that call is replaced.
+- **Restoring a backup or publishing a staging copy no longer brings back removed application passwords.** After either, application passwords that were issued to a share or app and removed when its access ended are removed from the site again.
+
+### v3.154
+
+- **`LOGIN_EMAIL_PROTECTED` ignores plus tags.** Mail for `name+tag@example.com` is delivered wherever `name@example.com` goes, so a limited credential is now refused a forward or mailbox for the address without its tag, or with any other tag, when either is the account's login or backup email.
+- **`LOGIN_EMAIL_PROTECTED` also covers the people who can sign in to the account.** A credential without full access, or limited to certain domains, can no longer change where the login or backup email of one of the account's Authorized Users is delivered. A full-access key with no domain limit still can.
+- **A sandbox key only emails its own account.** Notices caused by a sandbox request (contact changes, receipts) go to the key holder's account email only; an address typed into a sandbox request is no longer mailed.
+
+### v3.153
+
+- **`/domain/cancelTransfer` refunds the transfer's own charge, not the whole order.** A transfer bought in a website cart shares its order with everything else in that cart; the refund is now limited to that transfer's line, and the response carries `refundedAmount` (cents). The dry run reports `refundAmount`. A transfer with no refundable transfer charge (already refunded, or bought as an aftermarket or auction purchase) is refused with `TRANSFER_NOT_CANCELLABLE` before anything is changed. Orders made through the API, which hold one transfer each, behave as before.
 
 ### v3.152
 
