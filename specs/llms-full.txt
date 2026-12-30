@@ -1,4 +1,4 @@
-# Porkbun API v3 — v3.158
+# Porkbun API v3 — v3.161
 
 > Full Markdown reference for LLMs and agents. Machine-readable OpenAPI spec: https://porkbun.com/api/json/v3/spec
 > Prefer a single topic? Per-area pages are indexed at https://porkbun.com/llms
@@ -524,6 +524,19 @@ Explicit contract points for autonomous clients. These are stable within the `v3
 | `AGENT_LEGACY` | The agent belongs to a retired test registry; register it again. |
 
 ## Changelog
+
+### v3.161
+
+- **`LOGIN_EMAIL_PROTECTED` follows a wildcard ALIAS.** When the mail host for the login email is answered only by a wildcard ALIAS record, the host that record points to is protected, as it already was for an exact ALIAS and for a wildcard CNAME.
+
+### v3.160
+
+- **`LOGIN_EMAIL_PROTECTED` covers records that would change which wildcard answers.** Where the login host gets its mail through a wildcard MX, or has no MX of its own, the address records at that host and at wildcards above it are protected: one record placed at the host would stop the wildcard answering for it. A wildcard above a protected name is now protected whether or not that name has records of its own at the moment. If a lookup the check depends on fails, the change is refused instead of allowed.
+
+### v3.159
+
+- **`LOGIN_EMAIL_PROTECTED` no longer stops looking at a fixed depth.** The check follows forwards, CNAME and ALIAS chains, MX targets and nameserver delegations to their end, where it used to stop after a set number of steps and leave the rest unprotected. It also reads wildcard NS records: a record such as `*.example.com NS ns.example.com` that delegates the login host protects that nameserver's records and the wildcard record itself. If an account's records are too tangled to follow completely, a credential that may not change where the login email is delivered is refused every DNS and mail-routing change in the account, with the same code; the account holder and a full-access key are not affected.
+- **`/apikey/request` and `/apikey/retrieve` through the hosted connector are limited per connection.** Their hourly limits are per originating address, and everyone using mcp.porkbun.com shares one address, so one caller could use up the hour for all of them. From the hosted connector they are now counted per connection (10 and 60 an hour). Direct API callers are unchanged.
 
 ### v3.158
 
