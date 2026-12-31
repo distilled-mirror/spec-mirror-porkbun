@@ -1,4 +1,4 @@
-# Porkbun API v3 — v3.161
+# Porkbun API v3 — v3.163
 
 > Full Markdown reference for LLMs and agents. Machine-readable OpenAPI spec: https://porkbun.com/api/json/v3/spec
 > Prefer a single topic? Per-area pages are indexed at https://porkbun.com/llms
@@ -192,6 +192,7 @@ Every error response includes a `code` string field alongside `status: "ERROR"` 
 | `WILDCARD_NOT_SUPPORTED` | Catch-all / wildcard forwards are not supported |
 | `INVALID_EMAIL` | An address is not a valid email address |
 | `EMAIL_BLOCKED` | Email services are blocked on this domain; contact support |
+| `TRADEMARK_NOTICE_REQUIRED` | `/domain/create` of a name that matches a registered trademark, under a TLD whose registry requires the customer to accept a trademark notice. Nothing was charged. Register it at porkbun.com |
 | `IDN_LANGUAGE_REQUIRED` | `/domain/create` of an internationalized name whose registry needs its language, sent without `idnLanguage`. Nothing was charged; `idnLanguages` lists the accepted `{name, code}` pairs. Resend with `idnLanguage` |
 | `INVALID_IDN_LANGUAGE` | `idnLanguage` is not one of that registry's languages. Nothing was charged; use a code from `idnLanguages` |
 | `INSUFFICIENT_FUNDS` | Not enough **prepaid account credit**. A purchase paid from credit never charges a saved card by itself, but `POST /account/topup` can charge a saved card and add credit in one call, and the purchase can instead be paid directly with `payWith` (`card` or `usdc`). The response carries `cost`, `balance` and `shortfall` in cents, plus `topUpAvailable` (whether a saved card can be charged now) and, when true, `topUpAmountToCover`, and `usdcAmountToCover` (the `POST /account/topupCrypto` amount that covers the shortfall after Coinbase's fee); `next_action.type` is `top_up` or `add_funds` accordingly. Dry runs report the same fields |
@@ -524,6 +525,14 @@ Explicit contract points for autonomous clients. These are stable within the `v3
 | `AGENT_LEGACY` | The agent belongs to a retired test registry; register it again. |
 
 ## Changelog
+
+### v3.163
+
+- **`/apikey/request` refuses an empty `scopes` list.** `"scopes": []` used to be treated as leaving `scopes` out, so it asked for a full-access key. It now answers `INVALID_INPUT`: send `["read"]` for a read-only key, or leave `scopes` out for full access.
+
+### v3.162
+
+- **`TRADEMARK_NOTICE_REQUIRED`.** Some registries (`.app`, `.dev`, `.page` and others) will not register a name that matches a registered trademark until the customer has read and accepted a trademark notice, which the API cannot show. `/domain/create`, including a dry run, now refuses these before any charge. It used to charge, fail at the registry with "Unable to register domain.", and refund.
 
 ### v3.161
 
@@ -1447,7 +1456,7 @@ Request body fields:
 | `codeChallengeMethod` | string | no | PKCE challenge method. Only S256 is supported. |
 | `sandbox` | boolean | no | If true, skip the approval flow and immediately return a throwaway SANDBOX key pair (public `pk1_sb_`, secret `sk1_sb_`) for a fresh test account seeded with $1000 fake credit. Use it as apikey/secretapikey against the same base URL to run the whole API in the isolated sandbox — no real registry actions, DNS changes, or charges. Pass `scopes` to get a restricted sandbox key. Rate-limited (20/IP/hour). |
 | `returnUrl` | string | no | Optional app-return redirect for native/mobile apps. Requires codeChallenge (PKCE). Must be an HTTPS URL your app claims as a Universal Link / App Link (custom URI schemes are rejected — another app could hijack them). After the account holder approves in the system browser, Porkbun redirects here with `?status=approved&requestToken=<token>` (or `status=denied`) so control returns to your app; it then calls /apikey/retrieve with its codeVerifier to receive the keys. The key is NEVER placed in the redirect — only the request token and status. |
-| `scopes` | string[] | no | Optional permissions for the new key; `read` is always included. Shown to the account holder on the approval page, and the key gets exactly these. Leave out for a full-access key. Ask for the least you need, e.g. ["dns"] for a DNS updater. The account holder may grant less than you ask for (never more), so check `/ping` (`scopes`) once you have the key. Sandbox keys (`sandbox: true`) get exactly the scopes asked for, echoed in the response as `scopes`, so you can test a restricted key before asking for a real one. |
+| `scopes` | string[] | no | Optional permissions for the new key; `read` is always included. Shown to the account holder on the approval page, and the key gets exactly these. Leave out for a full-access key; an empty list is refused (`INVALID_INPUT`), so send ["read"] for read only. Ask for the least you need, e.g. ["dns"] for a DNS updater. The account holder may grant less than you ask for (never more), so check `/ping` (`scopes`) once you have the key. Sandbox keys (`sandbox: true`) get exactly the scopes asked for, echoed in the response as `scopes`, so you can test a restricted key before asking for a real one. |
 | `domains` | string[] | no | Optional domains to limit the new key to, the same restriction as a key's domain list on the website. The key can only read or change these domains and gets `DOMAIN_NOT_ALLOWED` for any other; `/domain/listAll` lists only these. Leave out for a key that can use every domain. Shown to the account holder on the approval page, who can drop any of them (never add) and is refused domains that are not in their account; if you leave it out they can still choose to limit the key to domains they pick. So check `domains` on `/apikey/retrieve` or `/ping` once you have the key. A comma or space separated string is also accepted. Domains in the account still need API access turned on (individually or with Opt In All Domains); the approval page offers to turn it on for the domains being granted. |
 
 ```bash
